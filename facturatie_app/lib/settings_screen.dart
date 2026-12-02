@@ -87,10 +87,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       allowedExtensions: const ['json'],
     );
     if (picked.isEmpty || !mounted) return;
-    final bytes = await picked.first.xFile.readAsBytes();
-    if (!mounted) return;
-    setState(() => busy = true);
+    // Meteen laten zien dat er iets gebeurt: een groot bestand lezen duurt even.
+    setState(() {
+      busy = true;
+      importProgress = 'Bestand lezen…';
+    });
     try {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final bytes = await picked.first.xFile.readAsBytes();
+      if (!mounted) return;
+      setState(() => importProgress = 'Bestand van ${(bytes.length / 1000000).round()} MB verwerken…');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
       final export = Map<String, dynamic>.from(jsonDecode(utf8.decode(bytes)) as Map);
       // Met alle PDF's kan het bestand ruim honderd MB zijn: in delen versturen.
       final invoices = (export['invoices'] as List? ?? const []);
@@ -221,7 +228,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               if (importProgress != null)
-                Padding(padding: const EdgeInsets.only(top: 10), child: Text(importProgress!, style: hint)),
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Row(children: [
+                    const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(importProgress!, style: const TextStyle(fontWeight: FontWeight.w600))),
+                  ]),
+                ),
             ]),
             const SizedBox(height: 16),
             Text('Ingelogd als ${settings!['username']}', style: hint),
