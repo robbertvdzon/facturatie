@@ -14,6 +14,6 @@ images:
   newTag: sha-dbb0d52
 - name: ghcr.io/robbertvdzon/facturatie-frontend
   newName: ghcr.io/robbertvdzon/facturatie-frontend
-  newTag: sha-dbb0d52
+  newTag: sha-f4ccd4c
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
