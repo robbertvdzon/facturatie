@@ -11,7 +11,7 @@ resources:
 images:
 - name: ghcr.io/robbertvdzon/facturatie-backend
   newName: ghcr.io/robbertvdzon/facturatie-backend
-  newTag: sha-b3260bf
+  newTag: sha-9757bb3
 - name: ghcr.io/robbertvdzon/facturatie-frontend
   newName: ghcr.io/robbertvdzon/facturatie-frontend
   newTag: sha-b3260bf
