@@ -508,6 +508,11 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                         ),
                       ],
                     ),
+                    TextButton.icon(
+                      onPressed: () => context.go('/bank?tx=${c['transactionId']}'),
+                      icon: const Icon(Icons.account_balance_outlined, size: 16),
+                      label: const Text('Bekijk bij de bank'),
+                    ),
                   ],
                 ),
               ),

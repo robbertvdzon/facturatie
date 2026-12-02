@@ -170,8 +170,9 @@ class _BankScreenState extends State<BankScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${credit['counterparty']}', style: const TextStyle(fontWeight: FontWeight.w600)),
             Text('${credit['description']}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+                // Eén bijschrijving (geopend vanuit een factuur) tonen we volledig.
+                maxLines: widget.transactionId == null ? 2 : null,
+                overflow: widget.transactionId == null ? TextOverflow.ellipsis : null,
                 style: const TextStyle(fontSize: 12, color: Color(0xFF6B7480))),
             if (invoices.isNotEmpty)
               Padding(
