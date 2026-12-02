@@ -73,6 +73,9 @@ leest alles uit met je eigen ingelogde sessie:
    facturen (alle jaren, inclusief de originele PDF's), contacten en je bedrijfsgegevens.
 4. Log in op de facturatie-app en kies **Instellingen → Exportbestand inlezen**.
 
+Met veel facturen wordt het bestand groot (de PDF's zitten erin; reken op ongeveer een halve MB per
+factuur). De app leest het daarom in delen in en toont de voortgang.
+
 Opnieuw inlezen mag: bestaande facturen worden bijgewerkt, niets wordt dubbel aangemaakt en een
 betaling die al is vastgelegd blijft staan. Geïmporteerde facturen houden hun originele PDF tot je
 ze bewerkt. Rompslomp houdt geen betalingen bij, dus na de import staan oude facturen open; markeer

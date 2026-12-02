@@ -18,6 +18,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Object? error;
   var busy = false;
   String bankIban = '';
+  String? importProgress;
 
   static const fields = {
     'name': 'Bedrijfsnaam',
@@ -90,8 +91,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!mounted) return;
     setState(() => busy = true);
     try {
-      final export = jsonDecode(utf8.decode(bytes));
-      final r = await api.post('/api/v1/import/rompslomp', export) as Map;
+      final export = Map<String, dynamic>.from(jsonDecode(utf8.decode(bytes)) as Map);
+      // Met alle PDF's kan het bestand ruim honderd MB zijn: in delen versturen.
+      final invoices = (export['invoices'] as List? ?? const []);
+      const batchSize = 8;
+      final r = <String, dynamic>{'invoicesAdded': 0, 'invoicesUpdated': 0};
+      for (var start = 0; start == 0 || start < invoices.length; start += batchSize) {
+        final end = (start + batchSize).clamp(0, invoices.length);
+        if (mounted) setState(() => importProgress = 'Bezig met inlezen: $end van ${invoices.length} facturen');
+        final part = await api.post('/api/v1/import/rompslomp', {
+          // Bedrijfsgegevens en contacten gaan alleen met het eerste deel mee.
+          if (start == 0) 'company': export['company'],
+          if (start == 0) 'contacts': export['contacts'] ?? const [],
+          'invoices': invoices.sublist(start, end),
+        }) as Map;
+        if (start == 0) r.addAll(Map<String, dynamic>.from(part));
+        r['invoicesAdded'] = (start == 0 ? 0 : r['invoicesAdded'] as int) + (part['invoicesAdded'] as int);
+        r['invoicesUpdated'] = (start == 0 ? 0 : r['invoicesUpdated'] as int) + (part['invoicesUpdated'] as int);
+      }
       await _load();
       if (!mounted) return;
       await showDialog<void>(
@@ -107,7 +124,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (e) {
       if (mounted) showError(context, e is FormatException ? 'Dit is geen geldig exportbestand.' : e);
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() {
+          busy = false;
+          importProgress = null;
+        });
+      }
     }
   }
 
@@ -198,6 +220,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   label: const Text('Exportbestand inlezen'),
                 ),
               ),
+              if (importProgress != null)
+                Padding(padding: const EdgeInsets.only(top: 10), child: Text(importProgress!, style: hint)),
             ]),
             const SizedBox(height: 16),
             Text('Ingelogd als ${settings!['username']}', style: hint),

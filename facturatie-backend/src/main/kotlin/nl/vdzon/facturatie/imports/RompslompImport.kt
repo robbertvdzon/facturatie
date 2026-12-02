@@ -60,7 +60,8 @@ class RompslompImportController(
     private val invoices: InvoiceRepository,
 ) {
     /**
-     * Eenmalige import; opnieuw draaien mag. Bestaande facturen (zelfde Rompslomp-id of nummer)
+     * Eenmalige import; opnieuw draaien mag, en de app stuurt een groot bestand in delen (steeds een
+     * paar facturen met hun PDF). Bestaande facturen (zelfde Rompslomp-id of nummer)
      * worden bijgewerkt, maar een betaling die hier al is vastgelegd blijft staan.
      */
     @PostMapping("/api/v1/import/rompslomp")
@@ -86,8 +87,10 @@ class RompslompImportController(
         var updated = 0
         val current = invoices.list(owner)
         export.invoices.forEach { r ->
+            // Eerst op Rompslomp-id; op nummer alleen bij facturen die niet uit Rompslomp komen. In
+            // Rompslomp kunnen twee facturen hetzelfde nummer hebben (factuur en creditfactuur).
             val existing = current.firstOrNull { r.externalId.isNotBlank() && it.externalId == r.externalId }
-                ?: r.number?.let { n -> current.firstOrNull { it.number == n } }
+                ?: r.number?.let { n -> current.firstOrNull { it.number == n && it.externalId.isBlank() } }
             if (existing == null) added++ else updated++
             val totals = InvoiceTotals.of(r.lines)
             val date = LocalDate.parse(r.date)
@@ -96,7 +99,9 @@ class RompslompImportController(
                 id = existing?.id ?: UUID.randomUUID().toString(), owner = owner,
                 number = if (definitive) r.number else null, definitive = definitive, date = date,
                 dueDate = r.dueDate.takeIf { it.isNotBlank() }?.let(LocalDate::parse) ?: date,
-                contactId = contactIds[r.contactExternalId] ?: existing?.contactId,
+                // Bij een import in delen zijn de contacten al met het eerste deel aangemaakt.
+                contactId = contactIds[r.contactExternalId] ?: contacts.findByExternalId(owner, r.contactExternalId)?.id
+                    ?: existing?.contactId,
                 customerName = r.customerName, customerContact = r.customerContact, customerAddress = r.customerAddress,
                 customerPostcode = r.customerPostcode, customerCity = r.customerCity, customerCountry = r.customerCountry,
                 customerEmail = existing?.customerEmail.orEmpty(),

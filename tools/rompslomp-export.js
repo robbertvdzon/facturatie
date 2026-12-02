@@ -16,8 +16,9 @@
     for (let attempt = 0; ; attempt++) {
       const response = await fetch(path, { credentials: 'include' });
       if (response.ok) return response;
-      if (attempt >= 2) throw new Error(`${path}: status ${response.status}`);
-      await sleep(1500);
+      if (attempt >= 6) throw new Error(`${path}: status ${response.status}`);
+      // 429 = Rompslomp remt af bij veel verzoeken achter elkaar; dan langer wachten.
+      await sleep(response.status === 429 ? 15000 : 1500);
     }
   };
   const page = async (path) => new DOMParser().parseFromString(await (await get(path)).text(), 'text/html');
@@ -225,7 +226,7 @@
       progress.errors.push(`factuur ${id}: ${e.message}`);
     }
     progress.done++;
-    await sleep(120);
+    await sleep(250);
   }
 
   // --- Bestand opslaan ---------------------------------------------------------------------

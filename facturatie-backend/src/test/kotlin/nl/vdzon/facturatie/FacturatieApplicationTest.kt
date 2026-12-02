@@ -22,6 +22,7 @@ import kotlin.test.assertTrue
 class FacturatieApplicationTest {
     @Autowired lateinit var invoices: InvoiceService
     @Autowired lateinit var companies: CompanyRepository
+    @Autowired lateinit var importer: nl.vdzon.facturatie.imports.RompslompImportController
     private val owner = "test@example.com"
 
     private fun input(definitive: Boolean) = InvoiceInput(definitive = definitive, date = "2026-04-27", customerName = "Voorbeeld Contracting B.V.",
@@ -77,5 +78,23 @@ class FacturatieApplicationTest {
         assertEquals("2026-05-10", view.payments.single().date)
         // Zonder bankkoppeling is het overzicht leeg, met uitleg.
         assertTrue(invoices.bankOverview(owner).warning != null)
+    }
+
+    @Test
+    fun `import in delen koppelt contacten en staat dubbele nummers uit Rompslomp toe`() {
+        val header = "Bearer x" // login is in de test overgeslagen; de eigenaar is de preview-gebruiker
+        fun invoice(id: String, amount: String) = nl.vdzon.facturatie.imports.RompslompInvoice(externalId = id, number = "2022020002",
+            date = "2022-02-03", dueDate = "2022-03-05", contactExternalId = "c1", customerName = "Klant",
+            lines = listOf(InvoiceLine(BigDecimal.ONE, "Werk", BigDecimal(amount), BigDecimal(21))))
+        val contact = nl.vdzon.facturatie.contacts.Contact(companyName = "Klant", externalId = "c1")
+        importer.import(header, nl.vdzon.facturatie.imports.RompslompExport(contacts = listOf(contact), invoices = listOf(invoice("a", "25"))))
+        // Tweede deel: geen contacten meer, wel een creditfactuur met hetzelfde nummer.
+        val second = importer.import(header, nl.vdzon.facturatie.imports.RompslompExport(invoices = listOf(invoice("b", "-400"))))
+        assertEquals(1, second.invoicesAdded)
+        val rows = invoices.list("preview@facturatie.local").invoices.filter { it.invoice.number == "2022020002" }
+        assertEquals(2, rows.size)
+        assertTrue(rows.all { it.invoice.contactId != null })
+        // Nog een keer hetzelfde deel inlezen maakt niets dubbel aan.
+        assertEquals(1, importer.import(header, nl.vdzon.facturatie.imports.RompslompExport(invoices = listOf(invoice("b", "-400")))).invoicesUpdated)
     }
 }
