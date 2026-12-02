@@ -57,8 +57,25 @@ class AuthService(
         return LoginResponse(token = token(email, expiresAt), username = email)
     }
 
-    /** Geeft het e-mailadres van de ingelogde gebruiker; 401 bij een ontbrekend of ongeldig token. */
+    /**
+     * Geeft de administratie waarin de aanroep werkt. Standaard is dat de eigen administratie van de
+     * ingelogde gebruiker; met de header `X-Administration` kiest de app een andere. Iedere toegelaten
+     * gebruiker mag in elke administratie werken (Robbert en Karen beheren elkaars facturen).
+     */
     fun requireAuthorization(header: String?): String {
+        val identity = requireIdentity(header)
+        val request = (org.springframework.web.context.request.RequestContextHolder.getRequestAttributes()
+            as? org.springframework.web.context.request.ServletRequestAttributes)?.request
+        val requested = request?.getHeader("X-Administration")?.trim()?.lowercase().orEmpty()
+        if (requested.isBlank() || requested == identity) return identity
+        if (requested !in secrets.allowedEmails && !secrets.previewSkipGoogleAuth) {
+            throw ResponseStatusException(HttpStatus.FORBIDDEN, "Geen toegang tot deze administratie")
+        }
+        return requested
+    }
+
+    /** Geeft het e-mailadres van de ingelogde gebruiker; 401 bij een ontbrekend of ongeldig token. */
+    fun requireIdentity(header: String?): String {
         if (secrets.previewSkipGoogleAuth) return secrets.previewIdentity
         if (header == null || !header.startsWith("Bearer ")) {
             throw ResponseStatusException(HttpStatus.UNAUTHORIZED, "Missing bearer token")
@@ -107,5 +124,5 @@ class AuthController(private val authService: AuthService) {
 
     @GetMapping("/api/v1/auth/me")
     fun me(@RequestHeader("Authorization", required = false) header: String?) =
-        mapOf("username" to authService.requireAuthorization(header))
+        mapOf("username" to authService.requireIdentity(header))
 }

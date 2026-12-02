@@ -308,7 +308,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
             ]),
             const SizedBox(height: 16),
-            Text('Ingelogd als ${settings!['username']}', style: hint),
+            Text('Ingelogd als ${api.username ?? ''}', style: hint),
           ]),
         ),
       ),

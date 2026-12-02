@@ -123,6 +123,8 @@ object InvoicePdf {
             "Vervaldatum: ${formatDate(invoice.dueDate)}" to normal, align = Element.ALIGN_RIGHT))
         document.add(header)
 
+        if (invoice.introduction.isNotBlank()) document.add(Paragraph(invoice.introduction, normal).apply { spacingBefore = 18f })
+
         // Factuurregels.
         val table = PdfPTable(floatArrayOf(1.1f, 6f, 2.2f)).apply { widthPercentage = 100f; setSpacingBefore(22f) }
         table.addCell(cell("Aantal", bold, border = Rectangle.BOTTOM))

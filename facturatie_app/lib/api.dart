@@ -25,6 +25,7 @@ class Api {
   static const baseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: '');
   static const _tokenKey = 'facturatie_token';
   static const _usernameKey = 'facturatie_username';
+  static const _administrationKey = 'facturatie_administration';
 
   String? token;
   String? username;
@@ -36,6 +37,7 @@ class Api {
     final prefs = await SharedPreferences.getInstance();
     token = prefs.getString(_tokenKey);
     username = prefs.getString(_usernameKey);
+    administration = prefs.getString(_administrationKey);
   }
 
   Future<void> loginWithGoogle(String idToken) async {
@@ -55,7 +57,17 @@ class Api {
     if (username != null) await prefs.setString(_usernameKey, username!);
   }
 
+  /// De administratie waarin gewerkt wordt (e-mailadres van de eigenaar); null = de eigen.
+  String? administration;
+
+  Future<void> setAdministration(String? owner) async {
+    administration = owner;
+    final prefs = await SharedPreferences.getInstance();
+    owner == null ? await prefs.remove(_administrationKey) : await prefs.setString(_administrationKey, owner);
+  }
+
   Future<void> logout() async {
+    await setAdministration(null);
     token = null;
     username = null;
     final prefs = await SharedPreferences.getInstance();
@@ -64,6 +76,7 @@ class Api {
   }
 
   Map<String, String> _headers({bool json = false}) => {
+    'X-Administration': ?administration,
     if (token != null) 'Authorization': 'Bearer $token',
     if (json) 'Content-Type': 'application/json',
   };

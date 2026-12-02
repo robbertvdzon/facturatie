@@ -2,11 +2,14 @@
 
 Webapp om verkoopfacturen bij te houden; vervanger van Rompslomp (alleen het factuurdeel). Elke
 gebruiker logt in met Google en heeft een eigen administratie (eigen onderneming, contacten en
-facturen). Taal in code-commentaar, docs, commits en UI: **Nederlands**.
+facturen); gebruikers kunnen elkaars administratie openen. Taal in code-commentaar, docs, commits en UI: **Nederlands**.
 
 Live: https://facturatie.vdzonsoftware.nl
 
 ## Wat kan het
+
+- **Administraties**: elke gebruiker heeft een eigen administratie, maar iedere toegelaten gebruiker
+  kan via de keuzelijst in het menu ook in die van de ander werken (header `X-Administration`).
 
 - **Facturen**: lijst met filters (concept, nog niet betaald, verlopen, betaald, credit), zoeken,
   jaarkeuze; maken, bewerken, kopiëren, crediteren, verwijderen; PDF in de Rompslomp-indeling.

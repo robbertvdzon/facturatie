@@ -49,6 +49,8 @@ data class Invoice(
     val customerEmail: String,
     val description: String,
     val lines: List<InvoiceLine>,
+    /** Tekst boven de factuurregels. */
+    val introduction: String = "",
     val notes: String,
     val totalExcl: BigDecimal,
     val totalVat: BigDecimal,
@@ -87,6 +89,7 @@ data class InvoiceInput(
     val customerEmail: String = "",
     val description: String = "",
     val lines: List<InvoiceLine> = emptyList(),
+    val introduction: String = "",
     val notes: String = "",
     val creditFor: String? = null,
 )

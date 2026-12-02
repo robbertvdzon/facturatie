@@ -67,6 +67,11 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     setState(() => view = Map<String, dynamic>.from(result as Map));
   });
 
+  Future<void> _finalize() => _run(() async {
+    await api.post('$_path/finalize');
+    await _load();
+  });
+
   Future<void> _markPaid() async {
     final paidDate = await pickDate(context, null);
     if (paidDate != null) await _payment('PAID', paidDate: paidDate);
@@ -101,7 +106,28 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   Widget _content(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.only(bottom: 28),
     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Expanded(child: Center(child: _paper())),
+      Expanded(
+        child: Column(children: [
+          // Een concept maak je hier definitief; pas dan krijgt de factuur een nummer.
+          if (invoice['definitive'] != true)
+            Container(
+              width: 780,
+              margin: const EdgeInsets.only(bottom: 16),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: const Color(0xFFDDE5EC), borderRadius: BorderRadius.circular(4)),
+              child: Row(children: [
+                const Icon(Icons.lightbulb_outline),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text('Dit is een concept. Controleer de factuur en maak hem daarna definitief.',
+                      style: TextStyle(fontSize: 16)),
+                ),
+                FilledButton(onPressed: busy ? null : _finalize, child: const Text('Maak deze factuur definitief')),
+              ]),
+            ),
+          _paper(),
+        ]),
+      ),
       const SizedBox(width: 24),
       SizedBox(width: 290, child: _actions()),
     ]),
@@ -169,6 +195,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
             Text('Vervaldatum: ${date(invoice['dueDate'])}'),
           ]),
         ]),
+        if ('${invoice['introduction'] ?? ''}'.isNotEmpty) ...[const SizedBox(height: 18), Text('${invoice['introduction']}')],
         const SizedBox(height: 22),
         const Row(children: [
           SizedBox(width: 80, child: Text('Aantal', style: bold)),

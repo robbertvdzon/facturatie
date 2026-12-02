@@ -185,8 +185,9 @@ class _AuthGateState extends State<AuthGate> {
     if (api.token == null) return _login(context);
     return Scaffold(
       body: Row(children: [
-        _Sidebar(location: widget.location, onLogout: _logout),
-        Expanded(child: widget.child),
+        _Sidebar(location: widget.location, onLogout: _logout, onAdministrationChanged: () => setState(() {})),
+        // Een andere administratie laadt alle schermen opnieuw.
+        Expanded(child: KeyedSubtree(key: ValueKey('admin-${api.administration}'), child: widget.child)),
       ]),
     );
   }
@@ -227,10 +228,83 @@ class _AuthGateState extends State<AuthGate> {
   );
 }
 
-class _Sidebar extends StatelessWidget {
-  const _Sidebar({required this.location, required this.onLogout});
+class _Sidebar extends StatefulWidget {
+  const _Sidebar({required this.location, required this.onLogout, required this.onAdministrationChanged});
   final String location;
   final VoidCallback onLogout;
+  final VoidCallback onAdministrationChanged;
+
+  @override
+  State<_Sidebar> createState() => _SidebarState();
+}
+
+class _SidebarState extends State<_Sidebar> {
+  List<Map<String, dynamic>> administrations = [];
+  String get location => widget.location;
+  VoidCallback get onLogout => widget.onLogout;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_Sidebar old) {
+    super.didUpdateWidget(old);
+    // Na het opslaan van de instellingen kan de bedrijfsnaam veranderd zijn.
+    if (old.location != widget.location && old.location == '/instellingen') _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final result = await api.get('/api/v1/administrations') as Map;
+      final list = (result['administrations'] as List).cast<Map<String, dynamic>>();
+      // Een opgeslagen keuze die niet meer bestaat vervalt.
+      if (api.administration != null && !list.any((a) => a['owner'] == api.administration)) {
+        await api.setAdministration(null);
+        widget.onAdministrationChanged();
+      }
+      if (mounted) setState(() => administrations = list);
+    } catch (_) {}
+  }
+
+  Future<void> _switch(String owner) async {
+    final own = administrations.firstWhere((a) => a['owner'] == owner)['own'] == true;
+    await api.setAdministration(own ? null : owner);
+    widget.onAdministrationChanged();
+    if (mounted) context.go('/facturen');
+  }
+
+  /// Keuze van de administratie; alleen zichtbaar als er meer dan één is.
+  Widget _administrationPicker() {
+    final current = api.administration ?? administrations.where((a) => a['own'] == true).map((a) => a['owner']).firstOrNull;
+    if (administrations.length < 2 || current == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Administratie', style: TextStyle(color: Colors.white60, fontSize: 11)),
+        const SizedBox(height: 4),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(color: _sidebarActive, borderRadius: BorderRadius.circular(5)),
+          child: DropdownButton<String>(
+            value: current as String,
+            isExpanded: true,
+            underline: const SizedBox.shrink(),
+            dropdownColor: _sidebarActive,
+            iconEnabledColor: Colors.white70,
+            style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
+            items: [
+              for (final a in administrations)
+                DropdownMenuItem(value: a['owner'] as String, child: Text('${a['name']}', overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (owner) => owner == null || owner == current ? null : _switch(owner),
+          ),
+        ),
+      ]),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -264,6 +338,7 @@ class _Sidebar extends StatelessWidget {
             Text('Facturatie', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
           ]),
         ),
+        _administrationPicker(),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
           child: FilledButton.icon(

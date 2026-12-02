@@ -58,6 +58,10 @@ class InvoiceController(private val auth: AuthService, private val invoices: Inv
         invoices.delete(auth.requireAuthorization(header), id)
     }
 
+    @PostMapping("/{id}/finalize")
+    fun finalize(@RequestHeader("Authorization", required = false) header: String?, @PathVariable id: String) =
+        ok(invoices.finalize(auth.requireAuthorization(header), id))
+
     @PostMapping("/{id}/copy")
     fun copy(@RequestHeader("Authorization", required = false) header: String?, @PathVariable id: String) =
         ok(invoices.copy(auth.requireAuthorization(header), id))

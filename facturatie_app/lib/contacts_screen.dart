@@ -3,6 +3,72 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'format.dart';
 
+const _contactFields = {
+  'companyName': 'Bedrijfsnaam',
+  'contactName': 'Contactpersoon',
+  'address': 'Adres',
+  'postcode': 'Postcode',
+  'city': 'Plaats',
+  'country': 'Land',
+  'email': 'E-mailadres',
+  'vatNumber': 'Btw-nummer',
+  'kvkNumber': 'KVK-nummer',
+};
+
+/// Dialoog om een contact aan te maken of te bewerken. Geeft het opgeslagen contact terug,
+/// `{'deleted': true}` na verwijderen, of null bij annuleren.
+Future<Map<String, dynamic>?> editContactDialog(BuildContext context, [Map<String, dynamic>? contact]) async {
+  final controllers = {
+    for (final key in _contactFields.keys) key: TextEditingController(text: '${contact?[key] ?? ''}'),
+  };
+  final action = await showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(contact == null ? 'Nieuw contact' : 'Contact bewerken'),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final e in _contactFields.entries)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: TextField(controller: controllers[e.key], decoration: InputDecoration(labelText: e.value)),
+              ),
+          ]),
+        ),
+      ),
+      actions: [
+        if (contact != null)
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'delete'),
+            child: Text('Verwijderen', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuleren')),
+        FilledButton(onPressed: () => Navigator.pop(context, 'save'), child: const Text('Opslaan')),
+      ],
+    ),
+  );
+  if (action == null || !context.mounted) return null;
+  try {
+    if (action == 'delete') {
+      if (!await confirm(context, 'Contact verwijderen',
+          'Bestaande facturen van dit contact blijven ongewijzigd bestaan.', action: 'Verwijderen')) {
+        return null;
+      }
+      await api.delete('/api/v1/contacts/${contact!['id']}');
+      return {'deleted': true};
+    }
+    final body = {for (final e in controllers.entries) e.key: e.value.text};
+    final saved = contact == null
+        ? await api.post('/api/v1/contacts', body)
+        : await api.put('/api/v1/contacts/${contact['id']}', body);
+    return Map<String, dynamic>.from(saved as Map);
+  } catch (e) {
+    if (context.mounted) showError(context, e);
+    return null;
+  }
+}
+
 class ContactsScreen extends StatefulWidget {
   const ContactsScreen({super.key});
 
@@ -13,18 +79,6 @@ class ContactsScreen extends StatefulWidget {
 class _ContactsScreenState extends State<ContactsScreen> {
   List<Map<String, dynamic>>? contacts;
   Object? error;
-
-  static const fields = {
-    'companyName': 'Bedrijfsnaam',
-    'contactName': 'Contactpersoon',
-    'address': 'Adres',
-    'postcode': 'Postcode',
-    'city': 'Plaats',
-    'country': 'Land',
-    'email': 'E-mailadres',
-    'vatNumber': 'Btw-nummer',
-    'kvkNumber': 'KVK-nummer',
-  };
 
   @override
   void initState() {
@@ -43,54 +97,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
   }
 
   Future<void> _edit([Map<String, dynamic>? contact]) async {
-    final controllers = {
-      for (final key in fields.keys) key: TextEditingController(text: '${contact?[key] ?? ''}'),
-    };
-    final action = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(contact == null ? 'Nieuw contact' : 'Contact bewerken'),
-        content: SizedBox(
-          width: 520,
-          child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              for (final e in fields.entries)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: TextField(controller: controllers[e.key], decoration: InputDecoration(labelText: e.value)),
-                ),
-            ]),
-          ),
-        ),
-        actions: [
-          if (contact != null)
-            TextButton(
-              onPressed: () => Navigator.pop(context, 'delete'),
-              child: Text('Verwijderen', style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            ),
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuleren')),
-          FilledButton(onPressed: () => Navigator.pop(context, 'save'), child: const Text('Opslaan')),
-        ],
-      ),
-    );
-    if (action == null || !mounted) return;
-    try {
-      if (action == 'delete') {
-        if (!await confirm(context, 'Contact verwijderen',
-            'Bestaande facturen van dit contact blijven ongewijzigd bestaan.', action: 'Verwijderen')) {
-          return;
-        }
-        await api.delete('/api/v1/contacts/${contact!['id']}');
-      } else {
-        final body = {for (final e in controllers.entries) e.key: e.value.text};
-        contact == null
-            ? await api.post('/api/v1/contacts', body)
-            : await api.put('/api/v1/contacts/${contact['id']}', body);
-      }
-      await _load();
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
+    if (await editContactDialog(context, contact) != null) await _load();
   }
 
   @override

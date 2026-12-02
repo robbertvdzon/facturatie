@@ -107,7 +107,7 @@ class RompslompImportController(
                 customerPostcode = r.customerPostcode, customerCity = r.customerCity, customerCountry = r.customerCountry,
                 customerEmail = existing?.customerEmail.orEmpty(),
                 description = r.description.ifBlank { r.lines.firstOrNull()?.description.orEmpty() }, lines = r.lines,
-                notes = existing?.notes.orEmpty(),
+                introduction = existing?.introduction.orEmpty(), notes = existing?.notes.orEmpty(),
                 // De bedragen uit Rompslomp zijn leidend; alleen als ze ontbreken rekenen we zelf.
                 totalExcl = r.totalExcl ?: totals.excl, totalVat = r.totalVat ?: totals.vat, totalIncl = r.totalIncl ?: totals.incl,
                 creditFor = existing?.creditFor,

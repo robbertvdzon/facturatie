@@ -6,7 +6,7 @@ import 'browser.dart';
 import 'format.dart';
 
 /// De melding over te lang openstaande facturen verschijnt één keer per keer dat je de app opent.
-var _lateWarningShown = false;
+final _lateWarningShown = <String>{};
 
 class InvoicesScreen extends StatefulWidget {
   const InvoicesScreen({super.key});
@@ -46,8 +46,8 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
       if (!mounted) return;
       setState(() => data = result);
       final late = result['late'] as List;
-      if (late.isNotEmpty && !_lateWarningShown) {
-        _lateWarningShown = true;
+      // Per administratie één keer.
+      if (late.isNotEmpty && _lateWarningShown.add(api.administration ?? '')) {
         WidgetsBinding.instance.addPostFrameCallback((_) => _showLate(late));
       }
     } catch (e) {

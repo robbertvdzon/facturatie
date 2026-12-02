@@ -79,6 +79,24 @@ class CompanyRepository(private val jdbc: JdbcTemplate) {
     }
 }
 
+data class Administration(val owner: String, val name: String, val own: Boolean)
+
+/** De administraties waartussen de ingelogde gebruiker kan wisselen. */
+@RestController
+class AdministrationController(private val auth: AuthService, private val companies: CompanyRepository,
+    private val secrets: AppSecrets) {
+    @GetMapping("/api/v1/administrations")
+    fun list(@RequestHeader("Authorization", required = false) header: String?): Map<String, List<Administration>> {
+        val identity = auth.requireIdentity(header)
+        // Elke toegelaten gebruiker heeft een administratie; lege (zonder bedrijfsnaam) tonen we alleen
+        // voor de gebruiker zelf.
+        val owners = (listOf(identity) + secrets.allowedEmails.sorted() +
+            (if (secrets.previewSkipGoogleAuth) companies.owners() else emptyList())).distinct()
+        return mapOf("administrations" to owners.map { Administration(it, companies.find(it).name, it == identity) }
+            .filter { it.own || it.name.isNotBlank() }.map { if (it.name.isBlank()) it.copy(name = it.owner) else it })
+    }
+}
+
 data class BankAccountOption(val iban: String, val name: String)
 data class SettingsResponse(val username: String, val company: Company, val hasBackground: Boolean,
     val bankConfigured: Boolean, val bankAccounts: List<BankAccountOption>, val bankWarning: String?)

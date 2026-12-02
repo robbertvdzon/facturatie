@@ -167,7 +167,7 @@ class InvoiceService(
             customerCity = input.customerCity.trim(), customerCountry = input.customerCountry.trim(),
             customerEmail = input.customerEmail.trim(),
             description = input.description.trim().ifBlank { lines.firstOrNull()?.description.orEmpty() },
-            lines = lines, notes = input.notes.trim(), totalExcl = totals.excl, totalVat = totals.vat, totalIncl = totals.incl,
+            lines = lines, introduction = input.introduction.trim(), notes = input.notes.trim(), totalExcl = totals.excl, totalVat = totals.vat, totalIncl = totals.incl,
             creditFor = input.creditFor?.takeIf { repository.find(owner, it) != null } ?: existing?.creditFor,
             paidOn = existing?.paidOn, paidSource = existing?.paidSource,
             paidTransactionId = existing?.paidTransactionId.orEmpty(), paidNote = existing?.paidNote.orEmpty(),
@@ -188,7 +188,15 @@ class InvoiceService(
     private fun Invoice.asInput(lines: List<InvoiceLine> = this.lines) = InvoiceInput(
         contactId = contactId, customerName = customerName, customerContact = customerContact,
         customerAddress = customerAddress, customerPostcode = customerPostcode, customerCity = customerCity,
-        customerCountry = customerCountry, customerEmail = customerEmail, description = description, lines = lines, notes = notes)
+        customerCountry = customerCountry, customerEmail = customerEmail, description = description, lines = lines,
+        introduction = introduction, notes = notes)
+
+    /** Maakt van een concept een definitieve factuur; het nummer wordt nu toegekend. */
+    fun finalize(owner: String, id: String): Invoice {
+        val concept = get(owner, id)
+        return store(owner, id, concept, concept.asInput().copy(definitive = true, number = concept.number,
+            date = concept.date.toString(), dueDate = concept.dueDate.toString(), creditFor = concept.creditFor))
+    }
 
     /** Kopie als nieuw concept met de datum van vandaag. */
     fun copy(owner: String, id: String): Invoice = create(owner, get(owner, id).asInput())
