@@ -187,6 +187,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     final years = (data!['years'] as List).cast<int>();
     final allSelected = rows.isNotEmpty && rows.every((v) => selected.contains(v['invoice']['id']));
     final warning = data!['bankWarning'] as String?;
+    final unpaid = rows.where((v) => const {'OPEN', 'OVERDUE', 'LIKELY'}.contains(v['status'])).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
         DropdownButton<String>(
@@ -265,6 +266,17 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               child: Row(children: [
                 Text('${rows.length} facturen'),
+                const SizedBox(width: 24),
+                // Wat van de getoonde facturen nog niet betaald is.
+                Text(
+                  unpaid.isEmpty
+                      ? 'Alles betaald'
+                      : '${unpaid.length} nog niet betaald · ${money(unpaid.fold<num>(0, (s, v) => s + toNum(v['invoice']['totalIncl'])))} incl. btw',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: unpaid.isEmpty ? statusColor('PAID') : statusColor('OVERDUE'),
+                  ),
+                ),
                 const Spacer(),
                 Text('Totaal excl. btw ${money(rows.fold<num>(0, (s, v) => s + toNum(v['invoice']['totalExcl'])))}'
                     '   ·   incl. btw ${money(rows.fold<num>(0, (s, v) => s + toNum(v['invoice']['totalIncl'])))}',
