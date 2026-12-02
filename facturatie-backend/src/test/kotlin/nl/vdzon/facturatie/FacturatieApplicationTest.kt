@@ -1,0 +1,67 @@
+package nl.vdzon.facturatie
+
+import nl.vdzon.facturatie.bank.BankCredit
+import nl.vdzon.facturatie.company.Company
+import nl.vdzon.facturatie.company.CompanyRepository
+import nl.vdzon.facturatie.invoices.InvoiceInput
+import nl.vdzon.facturatie.invoices.InvoiceLine
+import nl.vdzon.facturatie.invoices.InvoiceMatcher
+import nl.vdzon.facturatie.invoices.InvoiceService
+import nl.vdzon.facturatie.invoices.InvoiceStatus
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import java.math.BigDecimal
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@SpringBootTest(properties = [
+    "FACT_PREVIEW_SKIP_GOOGLE_AUTH=true",
+    "spring.datasource.url=jdbc:h2:mem:test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1",
+])
+class FacturatieApplicationTest {
+    @Autowired lateinit var invoices: InvoiceService
+    @Autowired lateinit var companies: CompanyRepository
+    private val owner = "test@example.com"
+
+    private fun input(definitive: Boolean) = InvoiceInput(definitive = definitive, date = "2026-04-27", customerName = "Voorbeeld Contracting B.V.",
+        lines = listOf(InvoiceLine(BigDecimal(136), "Kotlin backend ontwikkelaar", BigDecimal("89.00"), BigDecimal(21))))
+
+    @Test
+    fun `factuur krijgt totalen, nummer en pdf`() {
+        companies.save(owner, Company(name = "Test B.V.", iban = "NL00TEST0123456789", paymentTermDays = 30))
+        val concept = invoices.create(owner, input(false))
+        assertEquals(null, concept.number)
+        val invoice = invoices.update(owner, concept.id, input(true))
+        assertEquals("2026040001", invoice.number)
+        assertEquals(BigDecimal("12104.00"), invoice.totalExcl)
+        assertEquals(BigDecimal("2541.84"), invoice.totalVat)
+        assertEquals(BigDecimal("14645.84"), invoice.totalIncl)
+        assertEquals("2026-05-27", invoice.dueDate.toString())
+        assertEquals("2026050002", invoices.nextNumber(owner, java.time.LocalDate.parse("2026-05-01")))
+        val (name, pdf) = invoices.pdf(owner, invoice.id)
+        assertTrue(name.startsWith("Factuur 2026040001"))
+        assertEquals("%PDF", String(pdf.copyOfRange(0, 4)))
+        assertTrue(invoices.zip(owner, listOf(invoice.id)).size > 500)
+
+        val credit = invoices.update(owner, invoices.credit(owner, invoice.id).id,
+            invoices.credit(owner, invoice.id).let { c -> InvoiceInput(definitive = true, date = "2026-05-01",
+                customerName = c.customerName, lines = c.lines, creditFor = invoice.id) })
+        assertEquals(BigDecimal("-14645.84"), credit.totalIncl)
+        val views = invoices.list(owner).invoices
+        assertEquals(InvoiceStatus.CREDITED, views.first { it.invoice.id == invoice.id }.status)
+        assertEquals(1, invoices.overview(owner, 2026).quarters[1].totals.count - 1)
+    }
+
+    @Test
+    fun `factuurnummer in bijschrijving telt als betaald`() {
+        val invoice = invoices.create("match@example.com", input(true))
+        fun credit(id: String, amount: String, text: String) = BankCredit(id, "NL00", "2026-05-10", BigDecimal(amount), "Voorbeeld Contracting", text)
+        val paid = InvoiceMatcher.match(listOf(invoice), listOf(credit("a", "14645.84", "Factuur ${invoice.number}")), emptySet())
+        assertEquals(listOf("a"), paid.getValue(invoice.id).paidBy.map { it.id })
+        val likely = InvoiceMatcher.match(listOf(invoice), listOf(credit("b", "14645.84", "betaling")), emptySet())
+        assertEquals("b", likely.getValue(invoice.id).likely?.id)
+        val none = InvoiceMatcher.match(listOf(invoice), listOf(credit("c", "10.00", "iets anders")), emptySet())
+        assertTrue(none.getValue(invoice.id).paidBy.isEmpty() && none.getValue(invoice.id).likely == null)
+    }
+}

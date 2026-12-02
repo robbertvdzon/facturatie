@@ -1,0 +1,224 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
+import 'api.dart';
+import 'format.dart';
+
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  Map<String, dynamic>? settings;
+  Object? error;
+  var busy = false;
+  String bankIban = '';
+
+  static const fields = {
+    'name': 'Bedrijfsnaam',
+    'address': 'Adres',
+    'postcode': 'Postcode',
+    'city': 'Plaats',
+    'vatNumber': 'Btw-nummer',
+    'kvkNumber': 'KVK-nummer',
+    'phone': 'Telefoon',
+    'email': 'E-mailadres',
+    'iban': 'IBAN (op de factuur)',
+    'bic': 'BIC',
+    'paymentTermDays': 'Betaaltermijn in dagen',
+  };
+  final controllers = {
+    for (final key in [...fields.keys, 'mailSubject', 'mailBody']) key: TextEditingController(),
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _apply(dynamic result) {
+    settings = Map<String, dynamic>.from(result as Map);
+    final company = settings!['company'] as Map<String, dynamic>;
+    for (final e in controllers.entries) {
+      e.value.text = '${company[e.key] ?? ''}';
+    }
+    bankIban = '${company['bankIban'] ?? ''}';
+  }
+
+  Future<void> _load() async {
+    setState(() => error = null);
+    try {
+      final result = await api.get('/api/v1/settings');
+      if (mounted) setState(() => _apply(result));
+    } catch (e) {
+      if (mounted) setState(() => error = e);
+    }
+  }
+
+  Future<void> _save() async {
+    setState(() => busy = true);
+    try {
+      final result = await api.put('/api/v1/settings/company', {
+        for (final e in controllers.entries)
+          e.key: e.key == 'paymentTermDays' ? int.tryParse(e.value.text.trim()) ?? 30 : e.value.text,
+        'bankIban': bankIban,
+      });
+      if (!mounted) return;
+      setState(() => _apply(result));
+      showInfo(context, 'Instellingen opgeslagen.');
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _import() async {
+    final picked = await FilePicker.pickFiles(
+      dialogTitle: 'Kies het exportbestand uit Rompslomp',
+      type: FileType.custom,
+      allowedExtensions: const ['json'],
+    );
+    if (picked.isEmpty || !mounted) return;
+    final bytes = await picked.first.xFile.readAsBytes();
+    if (!mounted) return;
+    setState(() => busy = true);
+    try {
+      final export = jsonDecode(utf8.decode(bytes));
+      final r = await api.post('/api/v1/import/rompslomp', export) as Map;
+      await _load();
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Import klaar'),
+          content: Text('Facturen: ${r['invoicesAdded']} nieuw, ${r['invoicesUpdated']} bijgewerkt.\n'
+              'Contacten: ${r['contactsAdded']} nieuw, ${r['contactsUpdated']} bijgewerkt.\n'
+              '${r['companyImported'] == true ? 'Je bedrijfsgegevens zijn overgenomen.' : 'Je bedrijfsgegevens zijn niet gewijzigd.'}'),
+          actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Sluiten'))],
+        ),
+      );
+    } catch (e) {
+      if (mounted) showError(context, e is FormatException ? 'Dit is geen geldig exportbestand.' : e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AppPage(
+    title: 'Instellingen',
+    actions: [
+      if (settings != null) FilledButton(onPressed: busy ? null : _save, child: const Text('Opslaan')),
+    ],
+    child: Loader(loading: settings == null, error: error, retry: _load, builder: _content),
+  );
+
+  Widget _content(BuildContext context) {
+    final accounts = (settings!['bankAccounts'] as List).cast<Map<String, dynamic>>();
+    final ibans = {'', bankIban, for (final a in accounts) '${a['iban']}'};
+    String accountLabel(String iban) {
+      if (iban.isEmpty) return 'Dezelfde rekening als op de factuur';
+      final name = accounts.where((a) => a['iban'] == iban).map((a) => '${a['name']}').firstOrNull;
+      return name == null || name.isEmpty ? iban : '$iban — $name';
+    }
+
+    const heading = TextStyle(fontSize: 17, fontWeight: FontWeight.w600);
+    const hint = TextStyle(color: Color(0xFF6B7480));
+    Widget section(List<Widget> children) => Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+      ),
+    );
+    return SingleChildScrollView(
+      padding: const EdgeInsets.only(bottom: 28),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 860),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            section([
+              const Text('Mijn onderneming', style: heading),
+              const SizedBox(height: 4),
+              const Text('Deze gegevens staan als afzender op je facturen.', style: hint),
+              const SizedBox(height: 8),
+              Wrap(spacing: 12, runSpacing: 12, children: [
+                for (final e in fields.entries)
+                  SizedBox(
+                    width: 400,
+                    child: TextField(controller: controllers[e.key], decoration: InputDecoration(labelText: e.value)),
+                  ),
+              ]),
+            ]),
+            const SizedBox(height: 16),
+            section([
+              const Text('Betaalcontrole via de bank', style: heading),
+              const SizedBox(height: 4),
+              const Text(
+                  'De bijschrijvingen komen uit de bankkoppeling van Robberts assistent. Kies op welke rekening jouw '
+                  'facturen betaald worden; staat het factuurnummer in een bijschrijving met het juiste bedrag, dan '
+                  'wordt de factuur vanzelf als betaald gemarkeerd.',
+                  style: hint),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: bankIban,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Rekening waarop facturen binnenkomen'),
+                items: [for (final iban in ibans) DropdownMenuItem(value: iban, child: Text(accountLabel(iban)))],
+                onChanged: (v) => setState(() => bankIban = v ?? ''),
+              ),
+              if (settings!['bankWarning'] != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text('${settings!['bankWarning']}', style: const TextStyle(color: Color(0xFFE08A00))),
+                ),
+            ]),
+            const SizedBox(height: 16),
+            section([
+              const Text('Factuur mailen', style: heading),
+              const SizedBox(height: 4),
+              Text(
+                  settings!['mailConfigured'] == true
+                      ? 'Standaardtekst voor de mail. Je kunt {nummer}, {bedrag}, {vervaldatum}, {klant} en {bedrijf} gebruiken.'
+                      : 'Mailen is nog niet ingesteld op de server. De standaardtekst kun je alvast invullen: '
+                            '{nummer}, {bedrag}, {vervaldatum}, {klant} en {bedrijf} worden ingevuld.',
+                  style: hint),
+              const SizedBox(height: 12),
+              TextField(controller: controllers['mailSubject'], decoration: const InputDecoration(labelText: 'Onderwerp')),
+              const SizedBox(height: 12),
+              TextField(controller: controllers['mailBody'], maxLines: 7, decoration: const InputDecoration(labelText: 'Bericht')),
+            ]),
+            const SizedBox(height: 16),
+            section([
+              const Text('Importeren uit Rompslomp', style: heading),
+              const SizedBox(height: 4),
+              const Text(
+                  'Eenmalige overstap: maak met het exportscript (tools/rompslomp-export.js, zie de README) een '
+                  'bestand van al je facturen, contacten en PDF\'s in Rompslomp en lees dat hier in. Nog een keer '
+                  'inlezen mag: bestaande facturen worden bijgewerkt en niets wordt dubbel aangemaakt.',
+                  style: hint),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: busy ? null : _import,
+                  icon: const Icon(Icons.upload_file, size: 18),
+                  label: const Text('Exportbestand inlezen'),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 16),
+            Text('Ingelogd als ${settings!['username']}', style: hint),
+          ]),
+        ),
+      ),
+    );
+  }
+}

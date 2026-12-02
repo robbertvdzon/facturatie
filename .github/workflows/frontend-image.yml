@@ -1,0 +1,70 @@
+name: Build facturatie-frontend image
+
+# Push naar main: bouw het image, push naar ghcr.io en zet de nieuwe tag in
+# deploy/base/kustomization.yaml; ArgoCD rolt die daarna uit.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'facturatie_app/**'
+      - '.github/workflows/frontend-image.yml'
+      - '.github/scripts/bump-images.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: frontend-image-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/robbertvdzon/facturatie-frontend
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.sha.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Short SHA
+        id: sha
+        run: echo "tag=sha-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: facturatie_app
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.sha.outputs.tag }}
+            ${{ env.IMAGE }}:main
+          build-args: |
+            GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}
+          cache-from: type=gha,scope=facturatie-frontend
+          cache-to: type=gha,mode=max,scope=facturatie-frontend
+
+  bump-manifests:
+    needs: [build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Bump image tag in deploy/base
+        run: |
+          .github/scripts/bump-images.sh \
+            deploy/base \
+            "ci: bump facturatie-frontend to ${{ needs.build.outputs.tag }}" \
+            "ghcr.io/robbertvdzon/facturatie-frontend=ghcr.io/robbertvdzon/facturatie-frontend:${{ needs.build.outputs.tag }}"

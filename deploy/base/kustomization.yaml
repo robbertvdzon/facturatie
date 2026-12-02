@@ -1,0 +1,19 @@
+namespace: facturatie
+resources:
+- sealed-secret-facturatie.yaml
+- sealed-central-postgres.yaml
+- postgres-ca.yaml
+- facturatie-backend-deployment.yaml
+- facturatie-backend-service.yaml
+- facturatie-frontend-deployment.yaml
+- facturatie-frontend-service.yaml
+- facturatie-frontend-route.yaml
+images:
+- name: ghcr.io/robbertvdzon/facturatie-backend
+  newName: ghcr.io/robbertvdzon/facturatie-backend
+  newTag: main
+- name: ghcr.io/robbertvdzon/facturatie-frontend
+  newName: ghcr.io/robbertvdzon/facturatie-frontend
+  newTag: main
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization

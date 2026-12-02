@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: facturatie-backend
+  labels:
+    app: facturatie-backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: facturatie-backend
+  template:
+    metadata:
+      labels:
+        app: facturatie-backend
+        # Nodig om de centrale PostgreSQL te mogen bereiken (NetworkPolicy in postgres-production).
+        postgres.vdzonsoftware.nl/client: 'true'
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/robbertvdzon/facturatie-backend:main
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - secretRef:
+                name: facturatie-secrets
+          env:
+            - name: SPRING_DATASOURCE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: central-postgres
+                  key: url
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: central-postgres
+                  key: username
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: central-postgres
+                  key: password
+            # Bankgegevens komen uit de bestaande koppeling van robberts-assistent (cluster-intern).
+            - name: FACT_ASSISTANT_BASE_URL
+              value: http://robberts-assistent-backend.robberts-assistent
+            # Container memory includes heap, metaspace, stacks and native buffers.
+            - name: JAVA_TOOL_OPTIONS
+              value: -Xmx192m -XX:+UseSerialGC
+          ports:
+            - name: http
+              containerPort: 8080
+          volumeMounts:
+            - name: postgres-ca
+              mountPath: /etc/postgres-ca
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          resources:
+            requests:
+              cpu: 25m
+              memory: 384Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: postgres-ca
+          configMap:
+            name: postgres-production-ca
