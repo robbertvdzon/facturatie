@@ -141,7 +141,7 @@ class InvoiceService(
             creditFor = input.creditFor?.takeIf { repository.find(owner, it) != null } ?: existing?.creditFor,
             paidOn = existing?.paidOn, paidSource = existing?.paidSource,
             paidTransactionId = existing?.paidTransactionId.orEmpty(), paidNote = existing?.paidNote.orEmpty(),
-            rejectedTransactions = existing?.rejectedTransactions.orEmpty(), sentAt = existing?.sentAt,
+            rejectedTransactions = existing?.rejectedTransactions.orEmpty(),
             source = existing?.source ?: "APP", externalId = existing?.externalId.orEmpty(), hasOriginalPdf = false,
         )
         repository.save(invoice)

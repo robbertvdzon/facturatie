@@ -61,7 +61,6 @@ data class Invoice(
     val paidTransactionId: String,
     val paidNote: String,
     val rejectedTransactions: List<String>,
-    val sentAt: String?,
     /** APP of ROMPSLOMP. */
     val source: String,
     val externalId: String,

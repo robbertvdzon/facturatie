@@ -22,11 +22,7 @@ data class AppSecrets(
     val serviceToken: String,
     /** Basis-URL van de robberts-assistent-backend; leeg = geen bankgegevens. */
     val assistantBaseUrl: String,
-    /** Afzenderadres voor factuurmails; leeg (of geen SMTP-host) = mailen staat uit. */
-    val mailFrom: String,
-    val smtpHost: String,
 ) {
-    val mailConfigured get() = smtpHost.isNotBlank() && mailFrom.isNotBlank()
     val bankConfigured get() = assistantBaseUrl.isNotBlank() && serviceToken.length >= 32
 }
 
@@ -40,7 +36,7 @@ class AppConfig {
 
 object AppSecretsLoader {
     val keys = listOf("FACT_REMEMBER_SECRET", "FACT_GOOGLE_CLIENT_ID", "FACT_ALLOWED_EMAILS", "FACT_PREVIEW_SKIP_GOOGLE_AUTH",
-        "FACT_PREVIEW_IDENTITY", "FACT_SERVICE_TOKEN", "FACT_ASSISTANT_BASE_URL", "FACT_MAIL_FROM", "FACT_SMTP_HOST")
+        "FACT_PREVIEW_IDENTITY", "FACT_SERVICE_TOKEN", "FACT_ASSISTANT_BASE_URL")
 
     fun load(env: Map<String, String> = System.getenv()): AppSecrets {
         val values = fileValues(env) + env
@@ -55,8 +51,6 @@ object AppSecretsLoader {
             previewIdentity = value("FACT_PREVIEW_IDENTITY", "preview@facturatie.local").lowercase(),
             serviceToken = value("FACT_SERVICE_TOKEN"),
             assistantBaseUrl = value("FACT_ASSISTANT_BASE_URL").trimEnd('/'),
-            mailFrom = value("FACT_MAIL_FROM"),
-            smtpHost = value("FACT_SMTP_HOST"),
         )
         if (!preview) {
             check(secrets.rememberSecret.length >= 32) { "FACT_REMEMBER_SECRET ontbreekt of is korter dan 32 tekens" }

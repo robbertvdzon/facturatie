@@ -109,7 +109,7 @@ class RompslompImportController(
                 paidSource = existing?.paidSource ?: r.paidOn?.takeIf { it.isNotBlank() }?.let { "IMPORT" },
                 paidTransactionId = existing?.paidTransactionId.orEmpty(),
                 paidNote = existing?.paidNote?.ifBlank { null } ?: r.paidOn?.takeIf { it.isNotBlank() }?.let { "Volgens Rompslomp betaald" }.orEmpty(),
-                rejectedTransactions = existing?.rejectedTransactions.orEmpty(), sentAt = existing?.sentAt,
+                rejectedTransactions = existing?.rejectedTransactions.orEmpty(),
                 source = "ROMPSLOMP", externalId = r.externalId, hasOriginalPdf = false,
             ), r.pdfBase64?.takeIf { it.isNotBlank() }?.let { Base64.getDecoder().decode(it) })
         }

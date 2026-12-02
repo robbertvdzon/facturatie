@@ -16,7 +16,7 @@ class InvoiceRepository(private val jdbc: JdbcTemplate, private val json: Object
     private val columns = """id, owner, invoice_number, definitive, invoice_date, due_date, contact_id, customer_name,
         customer_contact, customer_address, customer_postcode, customer_city, customer_country, customer_email,
         description, lines, notes, total_excl, total_vat, total_incl, credit_for, paid_on, paid_source,
-        paid_transaction_id, paid_note, rejected_transactions, sent_at, source, external_id,
+        paid_transaction_id, paid_note, rejected_transactions, source, external_id,
         (original_pdf is not null) as has_pdf"""
 
     private val mapper = RowMapper { rs, _ ->
@@ -34,7 +34,7 @@ class InvoiceRepository(private val jdbc: JdbcTemplate, private val json: Object
             paidOn = rs.getDate("paid_on")?.toLocalDate(), paidSource = rs.getString("paid_source"),
             paidTransactionId = rs.getString("paid_transaction_id"), paidNote = rs.getString("paid_note"),
             rejectedTransactions = rs.getString("rejected_transactions").split(",").filter { it.isNotBlank() },
-            sentAt = rs.getTimestamp("sent_at")?.toInstant()?.toString(), source = rs.getString("source"),
+            source = rs.getString("source"),
             externalId = rs.getString("external_id"), hasOriginalPdf = rs.getBoolean("has_pdf"),
         )
     }
@@ -61,20 +61,20 @@ class InvoiceRepository(private val jdbc: JdbcTemplate, private val json: Object
             i.customerName, i.customerContact, i.customerAddress, i.customerPostcode, i.customerCity, i.customerCountry,
             i.customerEmail, i.description.take(500), json.writeValueAsString(i.lines), i.notes, i.totalExcl, i.totalVat,
             i.totalIncl, i.creditFor, i.paidOn?.let(Date::valueOf), i.paidSource, i.paidTransactionId,
-            i.paidNote.take(500), i.rejectedTransactions.joinToString(","), i.sentAt?.let { Timestamp.from(Instant.parse(it)) },
+            i.paidNote.take(500), i.rejectedTransactions.joinToString(","),
             i.source, i.externalId, now)
         val updated = jdbc.update(
             """update invoice set invoice_number=?, definitive=?, invoice_date=?, due_date=?, contact_id=?, customer_name=?,
                customer_contact=?, customer_address=?, customer_postcode=?, customer_city=?, customer_country=?,
                customer_email=?, description=?, lines=?, notes=?, total_excl=?, total_vat=?, total_incl=?, credit_for=?,
-               paid_on=?, paid_source=?, paid_transaction_id=?, paid_note=?, rejected_transactions=?, sent_at=?, source=?,
+               paid_on=?, paid_source=?, paid_transaction_id=?, paid_note=?, rejected_transactions=?, source=?,
                external_id=?, updated_at=? where owner=? and id=?""", *args, i.owner, i.id)
         if (updated == 0) jdbc.update(
             """insert into invoice (invoice_number, definitive, invoice_date, due_date, contact_id, customer_name,
                customer_contact, customer_address, customer_postcode, customer_city, customer_country, customer_email,
                description, lines, notes, total_excl, total_vat, total_incl, credit_for, paid_on, paid_source,
-               paid_transaction_id, paid_note, rejected_transactions, sent_at, source, external_id, updated_at, owner, id,
-               created_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               paid_transaction_id, paid_note, rejected_transactions, source, external_id, updated_at, owner, id,
+               created_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             *args, i.owner, i.id, now)
         if (originalPdf != null) jdbc.update("update invoice set original_pdf = ? where owner = ? and id = ?",
             originalPdf, i.owner, i.id)

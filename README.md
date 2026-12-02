@@ -20,7 +20,7 @@ Live: https://facturatie.vdzonsoftware.nl
 - **Jaaroverzicht**: omzet en btw per jaar, kwartaal, maand en klant, wat betaald is en wat
   openstaat; te downloaden als CSV.
 - **Zip**: een selectie facturen (of een heel jaar) in één keer als zip met PDF's.
-- **Contacten** en **mailen** van een factuur als PDF (alleen als SMTP is ingesteld).
+- **Contacten**: klanten beheren en bij een factuur kiezen.
 - **Import uit Rompslomp**: zie hieronder.
 
 ## Opbouw

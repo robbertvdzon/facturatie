@@ -27,8 +27,6 @@ data class Company(
     val paymentTermDays: Int = 30,
     /** Rekening waarop de facturen betaald worden; leeg betekent [iban]. */
     val bankIban: String = "",
-    val mailSubject: String = "",
-    val mailBody: String = "",
 ) {
     val paymentIban get() = bankIban.ifBlank { iban }.replace(" ", "").uppercase()
 }
@@ -38,8 +36,7 @@ class CompanyRepository(private val jdbc: JdbcTemplate) {
     fun find(owner: String): Company = jdbc.query("select * from company where owner = ?", { rs, _ ->
         Company(rs.getString("name"), rs.getString("address"), rs.getString("postcode"), rs.getString("city"),
             rs.getString("vat_number"), rs.getString("kvk_number"), rs.getString("phone"), rs.getString("email"),
-            rs.getString("iban"), rs.getString("bic"), rs.getInt("payment_term_days"), rs.getString("bank_iban"),
-            rs.getString("mail_subject"), rs.getString("mail_body"))
+            rs.getString("iban"), rs.getString("bic"), rs.getInt("payment_term_days"), rs.getString("bank_iban"))
     }, owner).firstOrNull() ?: Company()
 
     fun owners(): List<String> = jdbc.queryForList("select owner from company order by owner", String::class.java)
@@ -48,19 +45,19 @@ class CompanyRepository(private val jdbc: JdbcTemplate) {
         require(c.paymentTermDays in 0..365) { "Betaaltermijn moet tussen 0 en 365 dagen liggen" }
         val args = arrayOf<Any>(c.name.trim(), c.address.trim(), c.postcode.trim(), c.city.trim(), c.vatNumber.trim(),
             c.kvkNumber.trim(), c.phone.trim(), c.email.trim(), c.iban.trim(), c.bic.trim(), c.paymentTermDays,
-            c.bankIban.replace(" ", "").uppercase(), c.mailSubject.trim(), c.mailBody.trim(), owner)
+            c.bankIban.replace(" ", "").uppercase(), owner)
         val updated = jdbc.update(
             """update company set name=?, address=?, postcode=?, city=?, vat_number=?, kvk_number=?, phone=?, email=?,
-               iban=?, bic=?, payment_term_days=?, bank_iban=?, mail_subject=?, mail_body=? where owner=?""", *args)
+               iban=?, bic=?, payment_term_days=?, bank_iban=? where owner=?""", *args)
         if (updated == 0) jdbc.update(
             """insert into company (name, address, postcode, city, vat_number, kvk_number, phone, email, iban, bic,
-               payment_term_days, bank_iban, mail_subject, mail_body, owner) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", *args)
+               payment_term_days, bank_iban, owner) values (?,?,?,?,?,?,?,?,?,?,?,?,?)""", *args)
         return find(owner)
     }
 }
 
 data class BankAccountOption(val iban: String, val name: String)
-data class SettingsResponse(val username: String, val company: Company, val mailConfigured: Boolean,
+data class SettingsResponse(val username: String, val company: Company,
     val bankConfigured: Boolean, val bankAccounts: List<BankAccountOption>, val bankWarning: String?)
 
 @RestController
@@ -70,7 +67,7 @@ class SettingsController(private val auth: AuthService, private val companies: C
 
     private fun response(owner: String): SettingsResponse {
         val accounts = runCatching { bank.accounts() }
-        return SettingsResponse(owner, companies.find(owner), secrets.mailConfigured, secrets.bankConfigured,
+        return SettingsResponse(owner, companies.find(owner), secrets.bankConfigured,
             accounts.getOrDefault(emptyList()),
             if (!secrets.bankConfigured) "De bankkoppeling met Robberts assistent is niet ingesteld."
             else accounts.exceptionOrNull()?.let { "Bankrekeningen ophalen is mislukt: ${it.message}" })

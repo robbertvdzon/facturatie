@@ -81,58 +81,6 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     if (mounted) context.go('/facturen/${created['id']}/bewerken');
   });
 
-  Future<void> _send() async {
-    final to = TextEditingController(text: '${invoice['customerEmail'] ?? ''}');
-    final name = company['name'] as String? ?? '';
-    String fill(String template) => template
-        .replaceAll('{nummer}', '${invoice['number']}')
-        .replaceAll('{bedrag}', money(invoice['totalIncl']))
-        .replaceAll('{vervaldatum}', date(invoice['dueDate']))
-        .replaceAll('{klant}', '${invoice['customerName']}')
-        .replaceAll('{bedrijf}', name);
-    final subjectTemplate = (company['mailSubject'] as String? ?? '').trim();
-    final bodyTemplate = (company['mailBody'] as String? ?? '').trim();
-    final subject = TextEditingController(
-        text: fill(subjectTemplate.isEmpty ? 'Factuur {nummer} van {bedrijf}' : subjectTemplate));
-    final body = TextEditingController(
-        text: fill(bodyTemplate.isEmpty
-            ? 'Beste relatie,\n\nIn de bijlage vind je factuur {nummer} van {bedrag}. '
-                  'Graag betalen voor {vervaldatum}.\n\nMet vriendelijke groet,\n{bedrijf}'
-            : bodyTemplate));
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Factuur ${invoice['number']} versturen'),
-        content: SizedBox(
-          width: 560,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: to, decoration: const InputDecoration(labelText: 'Aan (e-mailadres)')),
-            const SizedBox(height: 12),
-            TextField(controller: subject, decoration: const InputDecoration(labelText: 'Onderwerp')),
-            const SizedBox(height: 12),
-            TextField(controller: body, maxLines: 9, decoration: const InputDecoration(labelText: 'Bericht')),
-            const SizedBox(height: 8),
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text('De factuur gaat als PDF mee; je krijgt zelf een kopie (bcc).',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF6B7480))),
-            ),
-          ]),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuleren')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Versturen')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    await _run(() async {
-      final result = await api.post('$_path/send', {'to': to.text, 'subject': subject.text, 'body': body.text});
-      setState(() => view = Map<String, dynamic>.from(result as Map));
-      if (mounted) showInfo(context, 'Factuur verstuurd naar ${to.text}.');
-    });
-  }
-
   @override
   Widget build(BuildContext context) => AppPage(
     title: view == null
@@ -239,7 +187,6 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     final definitive = invoice['definitive'] == true;
     final unsettled = status == 'OPEN' || status == 'OVERDUE' || status == 'LIKELY';
     final candidates = (view!['candidates'] as List).cast<Map<String, dynamic>>();
-    final mailConfigured = settings!['mailConfigured'] == true;
     Widget button(IconData icon, String label, VoidCallback? onPressed) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: OutlinedButton.icon(
@@ -259,18 +206,6 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
       button(Icons.delete_outline, 'Verwijder deze factuur', _delete),
       const SizedBox(height: 12),
       if (definitive) ...[
-        const Text('Verzenden', style: heading),
-        const SizedBox(height: 4),
-        Text(
-            invoice['sentAt'] != null
-                ? 'Verstuurd op ${date('${invoice['sentAt']}'.substring(0, 10))}.'
-                : mailConfigured
-                ? 'Verstuur de factuur als PDF per e-mail.'
-                : 'Mailen is nog niet ingesteld op de server; download de PDF en verstuur hem zelf.',
-            style: hint),
-        const SizedBox(height: 8),
-        FilledButton(onPressed: busy || !mailConfigured ? null : _send, child: const Text('Verstuur deze factuur')),
-        const SizedBox(height: 20),
         const Text('Betaling', style: heading),
         const SizedBox(height: 6),
         Align(alignment: Alignment.centerLeft, child: StatusBadge(view!)),

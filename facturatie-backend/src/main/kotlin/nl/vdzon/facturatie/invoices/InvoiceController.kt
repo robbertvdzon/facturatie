@@ -1,7 +1,6 @@
 package nl.vdzon.facturatie.invoices
 
 import nl.vdzon.facturatie.auth.AuthService
-import nl.vdzon.facturatie.mail.InvoiceMailer
 import org.springframework.http.CacheControl
 import org.springframework.http.ContentDisposition
 import org.springframework.http.HttpHeaders
@@ -22,11 +21,10 @@ import java.time.LocalDate
 data class PaymentRequest(val action: String = "", val date: String? = null, val transactionId: String = "", val note: String? = null)
 data class BulkPaymentRequest(val ids: List<String> = emptyList(), val action: String = "", val date: String? = null)
 data class IdsRequest(val ids: List<String> = emptyList())
-data class SendRequest(val to: String = "", val subject: String = "", val body: String = "")
 
 @RestController
 @RequestMapping("/api/v1/invoices")
-class InvoiceController(private val auth: AuthService, private val invoices: InvoiceService, private val mailer: InvoiceMailer) {
+class InvoiceController(private val auth: AuthService, private val invoices: InvoiceService) {
     private fun <T> ok(body: T) = ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body)
 
     private fun file(name: String, type: MediaType, bytes: ByteArray) = ResponseEntity.ok()
@@ -101,14 +99,6 @@ class InvoiceController(private val auth: AuthService, private val invoices: Inv
     @PostMapping("/zip")
     fun zip(@RequestHeader("Authorization", required = false) header: String?, @RequestBody request: IdsRequest) =
         file("Facturen.zip", MediaType.parseMediaType("application/zip"), invoices.zip(auth.requireAuthorization(header), request.ids))
-
-    @PostMapping("/{id}/send")
-    fun send(@RequestHeader("Authorization", required = false) header: String?, @PathVariable id: String,
-        @RequestBody request: SendRequest): ResponseEntity<InvoiceView> {
-        val owner = auth.requireAuthorization(header)
-        mailer.send(owner, id, request.to, request.subject, request.body)
-        return ok(invoices.view(owner, id))
-    }
 
     @GetMapping("/overview")
     fun overview(@RequestHeader("Authorization", required = false) header: String?, @RequestParam(required = false) year: Int?) =

@@ -33,7 +33,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     'paymentTermDays': 'Betaaltermijn in dagen',
   };
   final controllers = {
-    for (final key in [...fields.keys, 'mailSubject', 'mailBody']) key: TextEditingController(),
+    for (final key in fields.keys) key: TextEditingController(),
   };
 
   @override
@@ -179,21 +179,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text('${settings!['bankWarning']}', style: const TextStyle(color: Color(0xFFE08A00))),
                 ),
-            ]),
-            const SizedBox(height: 16),
-            section([
-              const Text('Factuur mailen', style: heading),
-              const SizedBox(height: 4),
-              Text(
-                  settings!['mailConfigured'] == true
-                      ? 'Standaardtekst voor de mail. Je kunt {nummer}, {bedrag}, {vervaldatum}, {klant} en {bedrijf} gebruiken.'
-                      : 'Mailen is nog niet ingesteld op de server. De standaardtekst kun je alvast invullen: '
-                            '{nummer}, {bedrag}, {vervaldatum}, {klant} en {bedrijf} worden ingevuld.',
-                  style: hint),
-              const SizedBox(height: 12),
-              TextField(controller: controllers['mailSubject'], decoration: const InputDecoration(labelText: 'Onderwerp')),
-              const SizedBox(height: 12),
-              TextField(controller: controllers['mailBody'], maxLines: 7, decoration: const InputDecoration(labelText: 'Bericht')),
             ]),
             const SizedBox(height: 16),
             section([
