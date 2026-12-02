@@ -19,7 +19,8 @@ Live: https://facturatie.vdzonsoftware.nl
   wordt de factuur als betaald vastgelegd met de datum van de bijschrijving. Zelfde bedrag en
   klantnaam zonder nummer is een voorstel dat je zelf bevestigt. Handmatig (ook in bulk) als
   betaald markeren kan altijd.
-- **Opmaak**: de factuur is een A4. Per onderneming stel je briefpapier in (een paginavullende
+- **Opmaak**: de PDF volgt de facturen uit Rompslomp (lettertype Kanit, zelfde maten en lijnen).
+  De factuur is een A4. Per onderneming stel je briefpapier in (een paginavullende
   achtergrond; bij de import wordt die uit de nieuwste Rompslomp-factuur overgenomen) en een eigen
   betaaltekst met plaatshouders.
 - **Bank**: de ingestelde rekening met alle bekende bijschrijvingen en per bijschrijving de factuur

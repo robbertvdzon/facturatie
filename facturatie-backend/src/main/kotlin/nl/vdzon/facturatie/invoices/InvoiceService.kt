@@ -237,10 +237,12 @@ class InvoiceService(
 
     // --- PDF en zip ------------------------------------------------------------------------
 
-    fun pdf(owner: String, id: String): Pair<String, ByteArray> {
+    /** [generated] = true slaat de uit Rompslomp meegenomen PDF over en maakt hem altijd zelf. */
+    fun pdf(owner: String, id: String, generated: Boolean = false): Pair<String, ByteArray> {
         val invoice = get(owner, id)
-        val bytes = (if (invoice.hasOriginalPdf) repository.originalPdf(owner, id) else null)
-            ?: InvoicePdf.render(invoice, companies.find(owner), companies.background(owner)?.second)
+        val bytes = (if (invoice.hasOriginalPdf && !generated) repository.originalPdf(owner, id) else null)
+            ?: InvoicePdf.render(invoice, companies.find(owner), companies.background(owner)?.second,
+                invoice.creditFor?.let { repository.find(owner, it)?.number })
         return fileName(invoice) to bytes
     }
 

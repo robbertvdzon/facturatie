@@ -95,8 +95,9 @@ class InvoiceController(private val auth: AuthService, private val invoices: Inv
     }
 
     @GetMapping("/{id}/pdf")
-    fun pdf(@RequestHeader("Authorization", required = false) header: String?, @PathVariable id: String): ResponseEntity<ByteArray> {
-        val (name, bytes) = invoices.pdf(auth.requireAuthorization(header), id)
+    fun pdf(@RequestHeader("Authorization", required = false) header: String?, @PathVariable id: String,
+        @RequestParam(required = false, defaultValue = "false") generated: Boolean): ResponseEntity<ByteArray> {
+        val (name, bytes) = invoices.pdf(auth.requireAuthorization(header), id, generated)
         return file(name, MediaType.APPLICATION_PDF, bytes)
     }
 

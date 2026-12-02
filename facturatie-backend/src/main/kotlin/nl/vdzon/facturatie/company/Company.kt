@@ -39,6 +39,8 @@ data class Company(
      * betekent de standaardtekst.
      */
     val paymentText: String = "",
+    /** Of onder elke factuurregel "Stuksprijs: € ..." staat. */
+    val showUnitPrice: Boolean = true,
 ) {
     val paymentIban get() = bankIban.ifBlank { iban }.replace(" ", "").uppercase()
 }
@@ -49,7 +51,7 @@ class CompanyRepository(private val jdbc: JdbcTemplate) {
         Company(rs.getString("name"), rs.getString("address"), rs.getString("postcode"), rs.getString("city"),
             rs.getString("vat_number"), rs.getString("kvk_number"), rs.getString("phone"), rs.getString("email"),
             rs.getString("iban"), rs.getString("bic"), rs.getInt("payment_term_days"), rs.getString("bank_iban"),
-            rs.getString("payment_text"))
+            rs.getString("payment_text"), rs.getBoolean("show_unit_price"))
     }, owner).firstOrNull() ?: Company()
 
     fun owners(): List<String> = jdbc.queryForList("select owner from company order by owner", String::class.java)
@@ -58,13 +60,13 @@ class CompanyRepository(private val jdbc: JdbcTemplate) {
         require(c.paymentTermDays in 0..365) { "Betaaltermijn moet tussen 0 en 365 dagen liggen" }
         val args = arrayOf<Any>(c.name.trim(), c.address.trim(), c.postcode.trim(), c.city.trim(), c.vatNumber.trim(),
             c.kvkNumber.trim(), c.phone.trim(), c.email.trim(), c.iban.trim(), c.bic.trim(), c.paymentTermDays,
-            c.bankIban.replace(" ", "").uppercase(), c.paymentText.trim(), owner)
+            c.bankIban.replace(" ", "").uppercase(), c.paymentText.trim(), c.showUnitPrice, owner)
         val updated = jdbc.update(
             """update company set name=?, address=?, postcode=?, city=?, vat_number=?, kvk_number=?, phone=?, email=?,
-               iban=?, bic=?, payment_term_days=?, bank_iban=?, payment_text=? where owner=?""", *args)
+               iban=?, bic=?, payment_term_days=?, bank_iban=?, payment_text=?, show_unit_price=? where owner=?""", *args)
         if (updated == 0) jdbc.update(
             """insert into company (name, address, postcode, city, vat_number, kvk_number, phone, email, iban, bic,
-               payment_term_days, bank_iban, payment_text, owner) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", *args)
+               payment_term_days, bank_iban, payment_text, show_unit_price, owner) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", *args)
         return find(owner)
     }
 
@@ -153,7 +155,7 @@ class SettingsController(private val auth: AuthService, private val companies: C
     @PostMapping("/background/from-import")
     fun backgroundFromImport(@RequestHeader("Authorization", required = false) header: String?): SettingsResponse {
         val owner = auth.requireAuthorization(header)
-        require(backgrounds.adoptFromImport(owner)) { "In de geïmporteerde facturen is geen paginavullende achtergrond gevonden" }
+        backgrounds.adoptFromImport(owner)
         return response(owner)
     }
 }
@@ -176,12 +178,40 @@ class BackgroundService(private val companies: CompanyRepository, private val jd
             """select original_pdf from invoice where owner = ? and original_pdf is not null
                order by invoice_date desc, invoice_number desc limit 1""", { rs, _ -> rs.getBytes(1) }, owner).firstOrNull()
             ?: return false
-        val image = extract(pdf) ?: return false
-        companies.saveBackground(owner, "image/jpeg", image)
-        return true
+        // De tekst van dezelfde factuur vertelt ook of de stuksprijs getoond wordt en wat de betaaltekst is.
+        runCatching {
+            val text = text(pdf)
+            val company = companies.find(owner)
+            companies.save(owner, company.copy(showUnitPrice = "Stuksprijs" in text.replace(Regex("\\s+"), ""),
+                paymentText = company.paymentText.ifBlank { paymentTemplate(text).orEmpty() }))
+        }
+        val image = extract(pdf)
+        if (image != null) companies.saveBackground(owner, "image/jpeg", image)
+        return image != null
     }
 
     companion object {
+        fun text(pdf: ByteArray): String {
+            val reader = com.lowagie.text.pdf.PdfReader(pdf)
+            try {
+                return com.lowagie.text.pdf.parser.PdfTextExtractor(reader).getTextFromPage(1)
+            } finally {
+                reader.close()
+            }
+        }
+
+        /**
+         * Leidt de betaaltekst af uit een bestaande Rompslomp-factuur. Rompslomp gebruikt een vaste zin;
+         * het enige eigen deel is de tenaamstelling na "t.n.v.". De tekstextractie zet spaties in het
+         * eerste woord van elke regel, dus de herkenning negeert witruimte. Null als de zin er niet staat.
+         */
+        fun paymentTemplate(text: String): String? {
+            val compact = text.replace(Regex("\\s+"), "")
+            if ("Gelieveditbedragvan" !in compact || "oprekeningnummer:" !in compact) return null
+            val holder = Regex("t\\.n\\.v\\.\\s*(.+?)\\s*o\\.v\\.v\\.").find(text)?.groupValues?.get(1)?.trim() ?: return null
+            return nl.vdzon.facturatie.invoices.DEFAULT_PAYMENT_TEXT.replace("{bedrijf}", holder)
+        }
+
         /** De grootste JPEG met de verhoudingen van een staande A4, of null. */
         fun extract(pdf: ByteArray): ByteArray? {
             val reader = com.lowagie.text.pdf.PdfReader(pdf)

@@ -7,6 +7,8 @@ import com.lowagie.text.PageSize
 import com.lowagie.text.Paragraph
 import com.lowagie.text.Phrase
 import com.lowagie.text.Rectangle
+import com.lowagie.text.pdf.BaseFont
+import com.lowagie.text.pdf.ColumnText
 import com.lowagie.text.pdf.PdfPCell
 import com.lowagie.text.pdf.PdfPTable
 import com.lowagie.text.pdf.PdfWriter
@@ -21,58 +23,58 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-fun formatMoney(value: BigDecimal): String =
-    "€ " + DecimalFormat("#,##0.00", DecimalFormatSymbols(Locale.of("nl", "NL"))).format(value)
+/** € 1.234,56; negatief zoals Rompslomp het schrijft: -€ 400,00. */
+fun formatMoney(value: BigDecimal): String = (if (value.signum() < 0) "-€ " else "€ ") +
+    DecimalFormat("#,##0.00", DecimalFormatSymbols(Locale.of("nl", "NL"))).format(value.abs())
 
 fun formatDate(date: LocalDate): String = date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
 
-private fun formatNumber(value: BigDecimal): String =
-    DecimalFormat("#,##0.##", DecimalFormatSymbols(Locale.of("nl", "NL"))).format(value)
+/** Aantallen zoals Rompslomp ze toont: zonder overbodige nullen en met een punt (136, 1.5, 0.25). */
+fun formatQuantity(value: BigDecimal): String =
+    if (value.signum() == 0) "0" else value.stripTrailingZeros().toPlainString()
+
+/** De standaardzin van Rompslomp; de regelovergang voor het rekeningnummer hoort erbij. */
+const val DEFAULT_PAYMENT_TEXT =
+    "Gelieve dit bedrag van {bedrag} over te maken voor: {vervaldatum} op rekeningnummer:\n{iban} t.n.v. {bedrijf} o.v.v. \"Factuur {nummer}\"."
 
 /**
- * De betaaltekst onder de factuur: de eigen tekst van de onderneming met de plaatshouders ingevuld,
- * of anders de standaardzin. Leeg bij creditfacturen.
+ * De betaaltekst onder de factuur: de eigen tekst van de onderneming (of anders de standaardzin)
+ * met de plaatshouders ingevuld. Leeg bij creditfacturen.
  */
 fun paymentText(invoice: Invoice, company: Company): String {
     if (invoice.totalIncl.signum() <= 0) return ""
-    if (company.paymentText.isNotBlank()) return company.paymentText
+    return company.paymentText.ifBlank { DEFAULT_PAYMENT_TEXT }
         .replace("{bedrag}", formatMoney(invoice.totalIncl)).replace("{vervaldatum}", formatDate(invoice.dueDate))
         .replace("{iban}", company.iban).replace("{nummer}", invoice.number ?: "").replace("{bedrijf}", company.name)
-    val account = if (company.iban.isBlank()) "" else " op rekeningnummer ${company.iban}" +
-        (if (company.name.isBlank()) "" else " t.n.v. ${company.name}")
-    val reference = invoice.number?.let { " onder vermelding van factuurnummer $it" }.orEmpty()
-    return "Gelieve dit bedrag van ${formatMoney(invoice.totalIncl)} over te maken voor: ${formatDate(invoice.dueDate)}$account$reference."
 }
 
-/** Maakt de factuur-PDF in dezelfde indeling als de facturen uit Rompslomp. */
+/**
+ * Maakt de factuur-PDF. Maten, posities en lettergroottes zijn overgenomen van de facturen uit
+ * Rompslomp, zodat een nieuwe factuur er voor de klant hetzelfde uitziet als de oude.
+ */
 object InvoicePdf {
-    private val normal = Font(Font.HELVETICA, 10f)
-    private val small = Font(Font.HELVETICA, 8.5f)
-    private val bold = Font(Font.HELVETICA, 10f, Font.BOLD)
-    private val title = Font(Font.HELVETICA, 12f, Font.BOLD)
-    private val muted = Font(Font.HELVETICA, 8.5f, Font.NORMAL, Color(110, 110, 110))
-    private val line = Color(200, 200, 200)
+    // Rompslomp zet facturen in Kanit; zonder die fontbestanden valt de PDF terug op Helvetica.
+    private val regularBase: BaseFont? = loadFont("fonts/Kanit-Regular.ttf")
+    private val semiBoldBase: BaseFont? = loadFont("fonts/Kanit-SemiBold.ttf")
 
-    private fun cell(text: String, font: Font = normal, align: Int = Element.ALIGN_LEFT, border: Int = Rectangle.NO_BORDER) =
-        PdfPCell(Phrase(text, font)).apply {
-            horizontalAlignment = align
-            this.border = border
-            borderColor = line
-            paddingTop = 5f
-            paddingBottom = 6f
-        }
+    private fun loadFont(resource: String): BaseFont? = runCatching {
+        val bytes = InvoicePdf::class.java.classLoader.getResourceAsStream(resource)?.use { it.readBytes() } ?: return null
+        BaseFont.createFont(resource.substringAfterLast('/'), BaseFont.IDENTITY_H, BaseFont.EMBEDDED, true, bytes, null)
+    }.getOrNull()
 
-    private fun lines(vararg rows: Pair<String, Font>, align: Int = Element.ALIGN_LEFT) = PdfPCell().apply {
-        border = Rectangle.NO_BORDER
-        rows.filter { it.first.isNotBlank() }.forEach { (text, font) ->
-            addElement(Paragraph(text, font).apply { alignment = align; leading = font.size + 4f })
-        }
-    }
+    private fun regular(size: Float) = regularBase?.let { Font(it, size) } ?: Font(Font.HELVETICA, size)
+    private fun strong(size: Float) = semiBoldBase?.let { Font(it, size) } ?: Font(Font.HELVETICA, size, Font.BOLD)
 
-    fun render(invoice: Invoice, company: Company, background: ByteArray? = null): ByteArray {
+    private const val LEFT = 42f
+    private const val RIGHT = 43f
+    private val right = PageSize.A4.width - RIGHT
+    private val top = PageSize.A4.height
+
+    /** [creditedNumber]: bij een creditfactuur het nummer van de factuur die ermee wordt teruggedraaid. */
+    fun render(invoice: Invoice, company: Company, background: ByteArray? = null, creditedNumber: String? = null): ByteArray {
         val out = ByteArrayOutputStream()
         // Briefpapier heeft meestal een voet met beeld; daar blijft de tekst boven.
-        val document = Document(PageSize.A4, 62f, 62f, 56f, if (background == null) 56f else 150f)
+        val document = Document(PageSize.A4, LEFT, RIGHT, 40f, if (background == null) 50f else 150f)
         val writer = PdfWriter.getInstance(document, out)
         if (background != null) {
             val image = com.lowagie.text.Image.getInstance(background).apply {
@@ -88,74 +90,102 @@ object InvoicePdf {
         }
         document.addTitle("Factuur ${invoice.number ?: "concept"}")
         document.open()
+        val canvas = writer.directContent
 
-        // Afzender rechtsboven.
-        val sender = PdfPTable(1).apply { widthPercentage = 100f }
-        sender.addCell(lines(
-            company.name to bold, company.address to normal,
-            listOf(company.postcode, company.city).filter { it.isNotBlank() }.joinToString(" ") to normal,
-            " " to small,
-            (if (company.vatNumber.isBlank()) "" else "Btw-nummer: ${company.vatNumber}") to small,
-            (if (company.kvkNumber.isBlank()) "" else "KVK-nummer: ${company.kvkNumber}") to small,
-            (if (company.phone.isBlank()) "" else "Tel.: ${company.phone}") to small,
-            (if (company.iban.isBlank()) "" else "IBAN: ${company.iban}") to small,
-            (if (company.bic.isBlank()) "" else "BIC: ${company.bic}") to small,
-            align = Element.ALIGN_RIGHT))
-        document.add(sender)
+        /** Zet regels onder elkaar op een vaste plek; [y] is de afstand van de bovenrand tot de eerste regel. */
+        fun block(lines: List<Pair<String, Font>>, x: Float, y: Float, leading: Float, align: Int) {
+            lines.forEachIndexed { index, (text, font) ->
+                ColumnText.showTextAligned(canvas, align, Phrase(text, font), x, top - y - index * leading, 0f)
+            }
+        }
 
-        // Geadresseerde links.
-        val customer = PdfPTable(1).apply { widthPercentage = 100f; setSpacingBefore(8f) }
-        customer.addCell(lines(
-            invoice.customerName to bold,
-            (if (invoice.customerContact.isBlank()) "" else "T.a.v. ${invoice.customerContact}") to normal,
-            invoice.customerAddress to normal,
-            listOf(invoice.customerPostcode, invoice.customerCity).filter { it.isNotBlank() }.joinToString(" ") to normal,
-            invoice.customerCountry to normal))
-        document.add(customer)
+        // Afzender rechtsboven: naam en adres, een witregel, dan de kleine regels.
+        val sender = listOf(company.name to strong(10f), company.address to regular(10f),
+            listOf(company.postcode, company.city).filter { it.isNotBlank() }.joinToString(" ") to regular(10f))
+            .filter { it.first.isNotBlank() }
+        block(sender, right, 53f, 15.2f, Element.ALIGN_RIGHT)
+        val details = listOf("Btw-nummer" to company.vatNumber, "KVK-nummer" to company.kvkNumber, "Tel." to company.phone,
+            "IBAN" to company.iban, "BIC" to company.bic).filter { it.second.isNotBlank() }
+            .map { "${it.first}: ${it.second}" to regular(8f) }
+        block(details, right, 53f + sender.size * 15.2f + 15f, 15f, Element.ALIGN_RIGHT)
 
-        // Kop met nummer en datums.
+        // Geadresseerde, ingesprongen zodat hij in een venster-envelop past.
+        val customer = listOf(invoice.customerName to strong(12f),
+            (if (invoice.customerContact.isBlank()) "" else "T.a.v. ${invoice.customerContact}") to regular(12f),
+            invoice.customerAddress to regular(12f),
+            listOf(invoice.customerPostcode, invoice.customerCity).filter { it.isNotBlank() }.joinToString(" ") to regular(12f),
+            invoice.customerCountry to regular(12f)).filter { it.first.isNotBlank() }
+        block(customer, 85f, 183f, 18f, Element.ALIGN_LEFT)
+
+        // Nummer links, datums rechts.
         val kind = if (invoice.totalIncl.signum() < 0) "Creditfactuur" else "Factuur"
-        val header = PdfPTable(floatArrayOf(3f, 2f)).apply { widthPercentage = 100f; setSpacingBefore(70f) }
-        header.addCell(PdfPCell(Phrase("$kind: ${invoice.number ?: "CONCEPT"}", title)).apply {
-            border = Rectangle.NO_BORDER; verticalAlignment = Element.ALIGN_BOTTOM
-        })
-        header.addCell(lines("Factuurdatum: ${formatDate(invoice.date)}" to normal,
-            "Vervaldatum: ${formatDate(invoice.dueDate)}" to normal, align = Element.ALIGN_RIGHT))
-        document.add(header)
+        block(listOf("$kind: ${invoice.number ?: "CONCEPT"}" to strong(11.5f)), LEFT, 316f, 0f, Element.ALIGN_LEFT)
+        block(listOf("Factuurdatum: ${formatDate(invoice.date)}" to regular(10f),
+            "Vervaldatum: ${formatDate(invoice.dueDate)}" to regular(10f)), right, 301f, 15.5f, Element.ALIGN_RIGHT)
 
-        if (invoice.introduction.isNotBlank()) document.add(Paragraph(invoice.introduction, normal).apply { spacingBefore = 18f })
+        if (!creditedNumber.isNullOrBlank()) {
+            block(listOf("Betreft: Creditfactuur voor factuur: $creditedNumber" to regular(9f)), LEFT, 336f, 0f, Element.ALIGN_LEFT)
+        }
 
-        // Factuurregels.
-        val table = PdfPTable(floatArrayOf(1.1f, 6f, 2.2f)).apply { widthPercentage = 100f; setSpacingBefore(22f) }
-        table.addCell(cell("Aantal", bold, border = Rectangle.BOTTOM))
-        table.addCell(cell("Beschrijving", bold, border = Rectangle.BOTTOM))
-        table.addCell(cell("Bedrag\nexcl. btw", bold, Element.ALIGN_RIGHT, Rectangle.BOTTOM))
-        invoice.lines.forEach { row ->
-            table.addCell(cell(formatNumber(row.quantity), border = Rectangle.BOTTOM))
-            table.addCell(PdfPCell().apply {
-                border = Rectangle.BOTTOM; borderColor = line; paddingBottom = 6f
-                addElement(Paragraph(row.description, normal))
-                addElement(Paragraph("Stuksprijs: ${formatMoney(row.unitPrice)}", muted))
-            })
-            table.addCell(cell(formatMoney(row.amount), align = Element.ALIGN_RIGHT, border = Rectangle.BOTTOM))
+        // Alles hierna loopt mee met de inhoud en begint onder de kop.
+        document.add(Paragraph(" ", regular(1f)).apply { spacingAfter = 302f - (if (invoice.introduction.isBlank()) 0f else 4f) })
+        if (invoice.introduction.isNotBlank()) {
+            document.add(Paragraph(invoice.introduction, regular(10f)).apply { setLeading(15f); spacingAfter = 10f })
         }
-        fun total(label: String, amount: BigDecimal, font: Font = normal) {
-            table.addCell(PdfPCell(Phrase(label, font)).apply {
-                colspan = 2; horizontalAlignment = Element.ALIGN_RIGHT; border = Rectangle.NO_BORDER; paddingTop = 5f
-            })
-            table.addCell(cell(formatMoney(amount), font, Element.ALIGN_RIGHT))
+
+        fun cell(text: String, font: Font, align: Int = Element.ALIGN_LEFT) = PdfPCell(Phrase(text, font)).apply {
+            horizontalAlignment = align
+            border = Rectangle.NO_BORDER
+            borderColor = Color.BLACK
+            borderWidth = 0.9f
+            paddingLeft = 0f
+            paddingRight = 0f
+            paddingTop = 3f
+            paddingBottom = 4.3f
+            setLeading(14.3f, 0f)
         }
-        total("Totaalbedrag excl. btw", invoice.totalExcl)
+
+        // Factuurregels: kleine kop met een lijn eronder, regels zonder tussenlijnen.
+        val table = PdfPTable(floatArrayOf(40f, 401f, 69f)).apply { widthPercentage = 100f; headerRows = 1 }
+        table.addCell(cell("Aantal", regular(8f)).apply { border = Rectangle.BOTTOM; verticalAlignment = Element.ALIGN_TOP })
+        table.addCell(cell("Beschrijving", regular(8f)).apply { border = Rectangle.BOTTOM })
+        table.addCell(cell("Bedrag\nexcl. btw", regular(8f), Element.ALIGN_RIGHT).apply { border = Rectangle.BOTTOM })
+        invoice.lines.forEachIndexed { index, row ->
+            val last = index == invoice.lines.lastIndex
+            val description = if (company.showUnitPrice) "${row.description}\nStuksprijs: ${formatMoney(row.unitPrice)}" else row.description
+            // De beschrijving loopt niet door tot tegen het bedrag.
+            listOf(cell(formatQuantity(row.quantity), regular(10f)), cell(description, regular(10f)).apply { paddingRight = 70f },
+                cell(formatMoney(row.amount), regular(10f), Element.ALIGN_RIGHT)).forEach {
+                if (index == 0) it.paddingTop = 5f
+                if (company.showUnitPrice) it.paddingBottom = 6.3f
+                if (last) it.border = Rectangle.BOTTOM
+                table.addCell(it)
+            }
+        }
+        fun total(label: String, amount: BigDecimal, font: Font, lineAbove: Boolean = false) {
+            listOf(cell(label, font, Element.ALIGN_RIGHT).apply { colspan = 2 }, cell(formatMoney(amount), font, Element.ALIGN_RIGHT)).forEach {
+                // Met stuksprijzen zet Rompslomp de totaalregels ruimer.
+                it.paddingTop = if (company.showUnitPrice) 6f else 3f
+                it.paddingBottom = if (company.showUnitPrice) 7.7f else 4.6f
+                if (lineAbove) it.border = Rectangle.TOP
+                table.addCell(it)
+            }
+        }
+        total("Totaalbedrag excl. btw", invoice.totalExcl, regular(10f))
         // Bij geïmporteerde facturen is het opgeslagen btw-bedrag leidend.
         val vatLines = InvoiceTotals.of(invoice.lines).vatLines
-        if (vatLines.size == 1) total(vatLabel(vatLines[0].rate), invoice.totalVat)
-        else vatLines.forEach { total(vatLabel(it.rate), it.vat) }
-        total("Totaalbedrag incl. btw", invoice.totalIncl, bold)
+        if (vatLines.size == 1) total(vatLabel(vatLines[0].rate), invoice.totalVat, regular(10f))
+        else vatLines.forEach { total(vatLabel(it.rate), it.vat, regular(10f)) }
+        total("Totaalbedrag incl. btw", invoice.totalIncl, strong(10f), lineAbove = true)
         document.add(table)
 
         val payment = paymentText(invoice, company)
-        if (payment.isNotBlank()) document.add(Paragraph(payment, normal).apply { spacingBefore = 28f })
-        if (invoice.notes.isNotBlank()) document.add(Paragraph(invoice.notes, normal).apply { spacingBefore = 14f })
+        if (payment.isNotBlank()) {
+            document.add(Paragraph(payment, regular(10f)).apply { setLeading(19.3f); spacingBefore = 34f })
+        }
+        if (invoice.notes.isNotBlank()) {
+            document.add(Paragraph(invoice.notes, regular(10f)).apply { setLeading(15f); spacingBefore = 14f })
+        }
         document.close()
         return out.toByteArray()
     }

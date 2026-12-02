@@ -119,8 +119,10 @@ class RompslompImportController(
                 source = "ROMPSLOMP", externalId = r.externalId, hasOriginalPdf = false,
             ), r.pdfBase64?.takeIf { it.isNotBlank() }?.let { Base64.getDecoder().decode(it) })
         }
-        // Briefpapier uit Rompslomp meenemen als er hier nog geen is ingesteld.
-        if (companies.background(owner) == null) runCatching { backgrounds.adoptFromImport(owner) }
+        // Opmaak uit Rompslomp meenemen (briefpapier, stuksprijs, betaaltekst) als die hier nog niet is ingesteld.
+        if (importCompany || companies.background(owner) == null && companies.find(owner).paymentText.isBlank()) {
+            runCatching { backgrounds.adoptFromImport(owner) }
+        }
         return ImportResult(contactsAdded, contactsUpdated, added, updated, importCompany)
     }
 }

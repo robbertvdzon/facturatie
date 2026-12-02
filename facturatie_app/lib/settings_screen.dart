@@ -19,6 +19,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   var busy = false;
   String bankIban = '';
   String? importProgress;
+  var showUnitPrice = true;
 
   static const fields = {
     'name': 'Bedrijfsnaam',
@@ -50,6 +51,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       e.value.text = '${company[e.key] ?? ''}';
     }
     bankIban = '${company['bankIban'] ?? ''}';
+    showUnitPrice = company['showUnitPrice'] != false;
   }
 
   Future<void> _load() async {
@@ -69,6 +71,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         for (final e in controllers.entries)
           e.key: e.key == 'paymentTermDays' ? int.tryParse(e.value.text.trim()) ?? 30 : e.value.text,
         'bankIban': bankIban,
+        'showUnitPrice': showUnitPrice,
       });
       if (!mounted) return;
       setState(() => _apply(result));
@@ -86,8 +89,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       final result = await action();
       if (!mounted) return;
-      setState(() => settings = {...settings!, 'hasBackground': (result as Map)['hasBackground']});
-      showInfo(context, settings!['hasBackground'] == true ? 'Briefpapier ingesteld.' : 'Briefpapier verwijderd.');
+      setState(() => _apply(result));
+      showInfo(context, 'Opmaak bijgewerkt.');
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
@@ -242,7 +245,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 4),
               const Text(
                   'Briefpapier is een afbeelding die de hele A4 vult en achter de factuur komt (JPEG of PNG, staand). '
-                  'Bij het importeren uit Rompslomp wordt het briefpapier van je nieuwste factuur overgenomen.',
+                  'Bij het importeren uit Rompslomp worden briefpapier, stuksprijs en betaaltekst van je nieuwste factuur overgenomen.',
                   style: hint),
               const SizedBox(height: 12),
               Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -255,7 +258,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 OutlinedButton(
                   onPressed: busy ? null : () => _background(() => api.post('/api/v1/settings/background/from-import')),
-                  child: const Text('Overnemen uit Rompslomp-factuur'),
+                  child: const Text('Opmaak overnemen uit Rompslomp-factuur'),
                 ),
                 if (settings!['hasBackground'] == true)
                   OutlinedButton(
@@ -263,7 +266,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: const Text('Verwijderen'),
                   ),
               ]),
-              const SizedBox(height: 20),
+              CheckboxListTile(
+                value: showUnitPrice,
+                onChanged: (v) => setState(() => showUnitPrice = v ?? true),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text('Stuksprijs onder elke factuurregel tonen'),
+              ),
+              const SizedBox(height: 8),
               const Text(
                   'Betaaltekst onder de factuur. Leeg laten geeft de standaardzin. Je kunt {bedrag}, {vervaldatum}, '
                   '{iban}, {nummer} en {bedrijf} gebruiken.',

@@ -4,13 +4,19 @@ import 'api.dart';
 
 num toNum(dynamic value) => value is num ? value : num.tryParse('$value') ?? 0;
 
-/// € 12.104,00
+/// € 12.104,00; negatief als -€ 400,00
 String money(dynamic value) {
   final amount = toNum(value);
   final fixed = amount.abs().toStringAsFixed(2);
   final parts = fixed.split('.');
   final whole = parts[0].replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
-  return '€ ${amount < 0 ? '-' : ''}$whole,${parts[1]}';
+  return '${amount < 0 ? '-' : ''}€ $whole,${parts[1]}';
+}
+
+/// Aantal zoals op de factuur: zonder overbodige nullen en met een punt (136, 1.5, 0.25).
+String quantity(dynamic value) {
+  final n = toNum(value);
+  return n == n.roundToDouble() ? n.round().toString() : n.toString();
 }
 
 /// Getal zonder overbodige decimalen, met komma: 136 of 7,5.
