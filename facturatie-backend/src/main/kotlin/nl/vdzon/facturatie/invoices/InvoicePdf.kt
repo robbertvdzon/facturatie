@@ -29,6 +29,21 @@ fun formatDate(date: LocalDate): String = date.format(DateTimeFormatter.ofPatter
 private fun formatNumber(value: BigDecimal): String =
     DecimalFormat("#,##0.##", DecimalFormatSymbols(Locale.of("nl", "NL"))).format(value)
 
+/**
+ * De betaaltekst onder de factuur: de eigen tekst van de onderneming met de plaatshouders ingevuld,
+ * of anders de standaardzin. Leeg bij creditfacturen.
+ */
+fun paymentText(invoice: Invoice, company: Company): String {
+    if (invoice.totalIncl.signum() <= 0) return ""
+    if (company.paymentText.isNotBlank()) return company.paymentText
+        .replace("{bedrag}", formatMoney(invoice.totalIncl)).replace("{vervaldatum}", formatDate(invoice.dueDate))
+        .replace("{iban}", company.iban).replace("{nummer}", invoice.number ?: "").replace("{bedrijf}", company.name)
+    val account = if (company.iban.isBlank()) "" else " op rekeningnummer ${company.iban}" +
+        (if (company.name.isBlank()) "" else " t.n.v. ${company.name}")
+    val reference = invoice.number?.let { " onder vermelding van factuurnummer $it" }.orEmpty()
+    return "Gelieve dit bedrag van ${formatMoney(invoice.totalIncl)} over te maken voor: ${formatDate(invoice.dueDate)}$account$reference."
+}
+
 /** Maakt de factuur-PDF in dezelfde indeling als de facturen uit Rompslomp. */
 object InvoicePdf {
     private val normal = Font(Font.HELVETICA, 10f)
@@ -54,10 +69,23 @@ object InvoicePdf {
         }
     }
 
-    fun render(invoice: Invoice, company: Company): ByteArray {
+    fun render(invoice: Invoice, company: Company, background: ByteArray? = null): ByteArray {
         val out = ByteArrayOutputStream()
-        val document = Document(PageSize.A4, 62f, 62f, 56f, 56f)
-        PdfWriter.getInstance(document, out)
+        // Briefpapier heeft meestal een voet met beeld; daar blijft de tekst boven.
+        val document = Document(PageSize.A4, 62f, 62f, 56f, if (background == null) 56f else 150f)
+        val writer = PdfWriter.getInstance(document, out)
+        if (background != null) {
+            val image = com.lowagie.text.Image.getInstance(background).apply {
+                scaleAbsolute(PageSize.A4.width, PageSize.A4.height)
+                setAbsolutePosition(0f, 0f)
+            }
+            // Op elke pagina, onder de tekst.
+            writer.pageEvent = object : com.lowagie.text.pdf.PdfPageEventHelper() {
+                override fun onEndPage(writer: PdfWriter, document: Document) {
+                    writer.directContentUnder.addImage(image)
+                }
+            }
+        }
         document.addTitle("Factuur ${invoice.number ?: "concept"}")
         document.open()
 
@@ -123,14 +151,8 @@ object InvoicePdf {
         total("Totaalbedrag incl. btw", invoice.totalIncl, bold)
         document.add(table)
 
-        if (invoice.totalIncl.signum() > 0) {
-            val account = if (company.iban.isBlank()) "" else " op rekeningnummer ${company.iban}" +
-                (if (company.name.isBlank()) "" else " t.n.v. ${company.name}")
-            val reference = invoice.number?.let { " onder vermelding van factuurnummer $it" }.orEmpty()
-            document.add(Paragraph(
-                "Gelieve dit bedrag van ${formatMoney(invoice.totalIncl)} over te maken voor: " +
-                    "${formatDate(invoice.dueDate)}$account$reference.", normal).apply { spacingBefore = 28f })
-        }
+        val payment = paymentText(invoice, company)
+        if (payment.isNotBlank()) document.add(Paragraph(payment, normal).apply { spacingBefore = 28f })
         if (invoice.notes.isNotBlank()) document.add(Paragraph(invoice.notes, normal).apply { spacingBefore = 14f })
         document.close()
         return out.toByteArray()

@@ -2,6 +2,7 @@ package nl.vdzon.facturatie.invoices
 
 import nl.vdzon.facturatie.bank.BankCredit
 import nl.vdzon.facturatie.bank.BankGateway
+import nl.vdzon.facturatie.company.Company
 import nl.vdzon.facturatie.company.CompanyRepository
 import nl.vdzon.facturatie.config.AppSecrets
 import nl.vdzon.facturatie.contacts.ContactRepository
@@ -72,7 +73,7 @@ class InvoiceService(
             // Zonder open facturen is er niets te waarschuwen.
             if (open.isEmpty()) warning = null
         }
-        val views = views(invoices, matches, credits)
+        val views = views(invoices, matches, credits, companies.find(owner))
         return InvoiceListResponse(views, views.map { it.invoice.date.year }.distinct().sortedDescending(),
             views.filter { it.late }, warning, from)
     }
@@ -80,7 +81,7 @@ class InvoiceService(
     private fun candidate(c: BankCredit) = PaymentCandidate(c.id, c.date, c.amount, c.counterparty, c.description.take(300))
 
     fun views(invoices: List<Invoice>, matches: Map<String, MatchResult> = emptyMap(),
-        credits: List<BankCredit> = emptyList()): List<InvoiceView> {
+        credits: List<BankCredit> = emptyList(), company: Company = Company()): List<InvoiceView> {
         val today = today()
         val byId = credits.associateBy { it.id }
         val credited = invoices.filter { it.definitive && it.creditFor != null }.groupBy { it.creditFor!! }
@@ -98,7 +99,7 @@ class InvoiceService(
             }
             val unsettled = status in setOf(InvoiceStatus.OPEN, InvoiceStatus.OVERDUE, InvoiceStatus.LIKELY)
             InvoiceView(i, status, reason, unsettled && !i.date.isAfter(today.minusMonths(2)),
-                match?.candidates.orEmpty().map(::candidate), i.transactionIds.mapNotNull { byId[it] }.map(::candidate))
+                match?.candidates.orEmpty().map(::candidate), i.transactionIds.mapNotNull { byId[it] }.map(::candidate), paymentText(i, company))
         }
     }
 
@@ -231,7 +232,7 @@ class InvoiceService(
     fun pdf(owner: String, id: String): Pair<String, ByteArray> {
         val invoice = get(owner, id)
         val bytes = (if (invoice.hasOriginalPdf) repository.originalPdf(owner, id) else null)
-            ?: InvoicePdf.render(invoice, companies.find(owner))
+            ?: InvoicePdf.render(invoice, companies.find(owner), companies.background(owner)?.second)
         return fileName(invoice) to bytes
     }
 

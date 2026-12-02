@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -16,6 +18,7 @@ class InvoiceDetailScreen extends StatefulWidget {
 class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   Map<String, dynamic>? view;
   Map<String, dynamic>? settings;
+  Uint8List? background;
   Object? error;
   var busy = false;
 
@@ -38,6 +41,11 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         view = Map<String, dynamic>.from(results[0] as Map);
         settings = Map<String, dynamic>.from(results[1] as Map);
       });
+      // Het briefpapier voor het voorbeeld; zonder briefpapier blijft het papier wit.
+      if (settings!['hasBackground'] == true && background == null) {
+        final image = await api.download('/api/v1/settings/background');
+        if (mounted) setState(() => background = image.bytes);
+      }
     } catch (e) {
       if (mounted) setState(() => error = e);
     }
@@ -113,11 +121,19 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         SizedBox(width: 130, child: Text(money(amount), textAlign: TextAlign.right, style: strong ? bold : null)),
       ]),
     );
+    // Een staande A4 (210 x 297); een lange factuur mag langer worden dan één pagina.
+    const width = 780.0;
+    const pageHeight = width * 297 / 210;
     return Container(
-      width: 780,
-      padding: const EdgeInsets.fromLTRB(56, 48, 56, 56),
+      width: width,
+      constraints: const BoxConstraints(minHeight: pageHeight),
+      // Met briefpapier blijft de tekst boven het beeld onderaan, net als in de PDF.
+      padding: EdgeInsets.fromLTRB(56, 48, 56, background == null ? 56 : pageHeight * 150 / 842),
       decoration: BoxDecoration(
         color: Colors.white,
+        image: background == null
+            ? null
+            : DecorationImage(image: MemoryImage(background!), fit: BoxFit.fitWidth, alignment: Alignment.topCenter),
         border: Border.all(color: const Color(0xFF2E4252)),
         boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 8, offset: Offset(2, 3))],
       ),
@@ -177,7 +193,8 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         totalRow('Totaalbedrag excl. btw', invoice['totalExcl']),
         totalRow('Btw', invoice['totalVat']),
         totalRow('Totaalbedrag incl. btw', invoice['totalIncl'], strong: true),
-        if ('${invoice['notes']}'.isNotEmpty) ...[const SizedBox(height: 20), Text('${invoice['notes']}')],
+        if ('${view!['paymentText'] ?? ''}'.isNotEmpty) ...[const SizedBox(height: 28), Text('${view!['paymentText']}')],
+        if ('${invoice['notes']}'.isNotEmpty) ...[const SizedBox(height: 14), Text('${invoice['notes']}')],
       ]),
     );
   }

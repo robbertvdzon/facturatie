@@ -58,6 +58,7 @@ class RompslompImportController(
     private val companies: CompanyRepository,
     private val contacts: ContactRepository,
     private val invoices: InvoiceRepository,
+    private val backgrounds: nl.vdzon.facturatie.company.BackgroundService,
 ) {
     /**
      * Eenmalige import; opnieuw draaien mag, en de app stuurt een groot bestand in delen (steeds een
@@ -118,6 +119,8 @@ class RompslompImportController(
                 source = "ROMPSLOMP", externalId = r.externalId, hasOriginalPdf = false,
             ), r.pdfBase64?.takeIf { it.isNotBlank() }?.let { Base64.getDecoder().decode(it) })
         }
+        // Briefpapier uit Rompslomp meenemen als er hier nog geen is ingesteld.
+        if (companies.background(owner) == null) runCatching { backgrounds.adoptFromImport(owner) }
         return ImportResult(contactsAdded, contactsUpdated, added, updated, importCompany)
     }
 }

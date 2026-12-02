@@ -105,6 +105,21 @@ class Api {
   Future<dynamic> put(String path, Object body) => _json('PUT', path, body);
   Future<dynamic> delete(String path) => _json('DELETE', path);
 
+  /// Stuurt een bestand (bijvoorbeeld een afbeelding) als request-body.
+  Future<dynamic> putBytes(String path, Uint8List bytes, String contentType) async {
+    final request = http.Request('PUT', Uri.parse('$baseUrl$path'))
+      ..headers.addAll({..._headers(), 'Content-Type': contentType})
+      ..bodyBytes = bytes;
+    final response = await http.Response.fromStream(await request.send());
+    if (response.statusCode == 401) {
+      await logout();
+      onUnauthorized?.call();
+      throw ApiException(401, 'Je bent uitgelogd. Log opnieuw in.');
+    }
+    if (response.statusCode >= 400) throw ApiException(response.statusCode, _message(response));
+    return response.bodyBytes.isEmpty ? null : jsonDecode(utf8.decode(response.bodyBytes));
+  }
+
   /// Haalt een bestand (PDF, zip, CSV) op met de sessie van de gebruiker.
   Future<DownloadedFile> download(String path, {Object? body}) async {
     final response = await _send(body == null ? 'GET' : 'POST', path, body);

@@ -106,6 +106,8 @@ data class InvoiceView(
     val candidates: List<PaymentCandidate>,
     /** De bijschrijving(en) waarmee de factuur betaald is, voor zover nog bekend bij de bank. */
     val payments: List<PaymentCandidate> = emptyList(),
+    /** De betaaltekst zoals die onder de factuur komt. */
+    val paymentText: String = "",
 )
 
 data class LinkedInvoice(val id: String, val number: String?, val customerName: String, val totalIncl: BigDecimal)

@@ -34,7 +34,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     'paymentTermDays': 'Betaaltermijn in dagen',
   };
   final controllers = {
-    for (final key in fields.keys) key: TextEditingController(),
+    for (final key in [...fields.keys, 'paymentText']) key: TextEditingController(),
   };
 
   @override
@@ -78,6 +78,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  /// Voert een briefpapier-actie uit en ververst de instellingen met het antwoord.
+  Future<void> _background(Future<dynamic> Function() action) async {
+    setState(() => busy = true);
+    try {
+      final result = await action();
+      if (!mounted) return;
+      setState(() => settings = {...settings!, 'hasBackground': (result as Map)['hasBackground']});
+      showInfo(context, settings!['hasBackground'] == true ? 'Briefpapier ingesteld.' : 'Briefpapier verwijderd.');
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _pickBackground() async {
+    final picked = await FilePicker.pickFiles(
+      dialogTitle: 'Kies het briefpapier (staande A4)',
+      type: FileType.custom,
+      allowedExtensions: const ['jpg', 'jpeg', 'png'],
+    );
+    if (picked.isEmpty || !mounted) return;
+    final bytes = await picked.first.xFile.readAsBytes();
+    final png = picked.first.name.toLowerCase().endsWith('.png');
+    await _background(() => api.putBytes('/api/v1/settings/background', bytes, png ? 'image/png' : 'image/jpeg'));
   }
 
   Future<void> _import() async {
@@ -208,6 +235,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text('${settings!['bankWarning']}', style: const TextStyle(color: Color(0xFFE08A00))),
                 ),
+            ]),
+            const SizedBox(height: 16),
+            section([
+              const Text('Opmaak van de factuur', style: heading),
+              const SizedBox(height: 4),
+              const Text(
+                  'Briefpapier is een afbeelding die de hele A4 vult en achter de factuur komt (JPEG of PNG, staand). '
+                  'Bij het importeren uit Rompslomp wordt het briefpapier van je nieuwste factuur overgenomen.',
+                  style: hint),
+              const SizedBox(height: 12),
+              Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text(settings!['hasBackground'] == true ? 'Briefpapier ingesteld' : 'Geen briefpapier',
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                OutlinedButton.icon(
+                  onPressed: busy ? null : _pickBackground,
+                  icon: const Icon(Icons.image_outlined, size: 18),
+                  label: const Text('Afbeelding kiezen'),
+                ),
+                OutlinedButton(
+                  onPressed: busy ? null : () => _background(() => api.post('/api/v1/settings/background/from-import')),
+                  child: const Text('Overnemen uit Rompslomp-factuur'),
+                ),
+                if (settings!['hasBackground'] == true)
+                  OutlinedButton(
+                    onPressed: busy ? null : () => _background(() => api.delete('/api/v1/settings/background')),
+                    child: const Text('Verwijderen'),
+                  ),
+              ]),
+              const SizedBox(height: 20),
+              const Text(
+                  'Betaaltekst onder de factuur. Leeg laten geeft de standaardzin. Je kunt {bedrag}, {vervaldatum}, '
+                  '{iban}, {nummer} en {bedrijf} gebruiken.',
+                  style: hint),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controllers['paymentText'],
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Betaaltekst',
+                  hintText: 'Gelieve dit bedrag van {bedrag} over te maken voor: {vervaldatum} op rekeningnummer: {iban} '
+                      't.n.v. {bedrijf} o.v.v. "Factuur {nummer}".',
+                ),
+              ),
             ]),
             const SizedBox(height: 16),
             section([
