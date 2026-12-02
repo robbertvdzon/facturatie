@@ -65,7 +65,11 @@ data class Invoice(
     val source: String,
     val externalId: String,
     val hasOriginalPdf: Boolean,
-)
+) {
+    /** Een factuur kan in delen betaald zijn; de id's staan kommagescheiden opgeslagen. */
+    @get:com.fasterxml.jackson.annotation.JsonIgnore
+    val transactionIds: List<String> get() = paidTransactionId.split(",").filter { it.isNotBlank() }
+}
 
 /** Wat de frontend instuurt bij aanmaken of bewerken. */
 data class InvoiceInput(
@@ -100,7 +104,16 @@ data class InvoiceView(
     /** Open en al twee maanden of langer oud: hiervoor komt een melding bij het openen van de app. */
     val late: Boolean,
     val candidates: List<PaymentCandidate>,
+    /** De bijschrijving(en) waarmee de factuur betaald is, voor zover nog bekend bij de bank. */
+    val payments: List<PaymentCandidate> = emptyList(),
 )
+
+data class LinkedInvoice(val id: String, val number: String?, val customerName: String, val totalIncl: BigDecimal)
+/** Een bijschrijving op de ingestelde rekening, met de factuur of facturen die ermee betaald zijn. */
+data class BankCreditView(val transactionId: String, val date: String, val amount: BigDecimal, val counterparty: String,
+    val description: String, val invoices: List<LinkedInvoice>)
+data class BankOverview(val configured: Boolean, val iban: String, val accountName: String, val from: String?,
+    val credits: List<BankCreditView>, val warning: String?)
 
 data class InvoiceListResponse(
     val invoices: List<InvoiceView>,

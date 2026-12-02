@@ -46,19 +46,22 @@ class InvoiceService(
         var matches = emptyMap<String, MatchResult>()
         var warning: String? = null
         var from: String? = null
+        var credits = emptyList<BankCredit>()
         val iban = companies.find(owner).paymentIban
-        if (open.isNotEmpty()) {
+        // Ook voor al betaalde facturen halen we de bijschrijvingen op, om de betaling te kunnen tonen.
+        val relevant = open + invoices.filter { it.paidTransactionId.isNotBlank() }
+        if (relevant.isNotEmpty()) {
             if (!secrets.bankConfigured) warning = "De bankkoppeling is niet ingesteld; betalingen worden niet automatisch herkend."
             else if (iban.isBlank()) warning = "Kies bij Instellingen de rekening waarop je facturen betaald worden; tot die tijd worden betalingen niet automatisch herkend."
             else try {
-                val credits: List<BankCredit> = bank.credits(iban, open.minOf { it.date }.toString())
+                credits = bank.credits(iban, relevant.minOf { it.date }.toString())
                 from = credits.minOfOrNull { it.date }
-                matches = InvoiceMatcher.match(open, credits, invoices.map { it.paidTransactionId }.filter { it.isNotBlank() }.toSet())
+                matches = InvoiceMatcher.match(open, credits, invoices.flatMap { it.transactionIds }.toSet())
                 val paid = matches.filterValues { it.paidBy.isNotEmpty() }
                 paid.forEach { (id, match) ->
                     val invoice = open.first { it.id == id }
                     repository.save(invoice.copy(paidOn = LocalDate.parse(match.paidBy.maxOf { it.date }), paidSource = "BANK",
-                        paidTransactionId = match.paidBy.joinToString(",") { it.id }.take(100), paidNote = match.reason))
+                        paidTransactionId = match.paidBy.joinToString(",") { it.id }.take(1000), paidNote = match.reason))
                 }
                 if (paid.isNotEmpty()) invoices = repository.list(owner)
                 if (credits.isEmpty()) warning = "Er zijn geen bijschrijvingen bekend op rekening $iban. Controleer of deze rekening in Robberts assistent gekoppeld is."
@@ -66,14 +69,20 @@ class InvoiceService(
                 logger.warn("Bijschrijvingen ophalen mislukt: {}", ex.message)
                 warning = "Bijschrijvingen ophalen bij Robberts assistent is mislukt; de betaalstatus kan verouderd zijn."
             }
+            // Zonder open facturen is er niets te waarschuwen.
+            if (open.isEmpty()) warning = null
         }
-        val views = views(invoices, matches)
+        val views = views(invoices, matches, credits)
         return InvoiceListResponse(views, views.map { it.invoice.date.year }.distinct().sortedDescending(),
             views.filter { it.late }, warning, from)
     }
 
-    fun views(invoices: List<Invoice>, matches: Map<String, MatchResult> = emptyMap()): List<InvoiceView> {
+    private fun candidate(c: BankCredit) = PaymentCandidate(c.id, c.date, c.amount, c.counterparty, c.description.take(300))
+
+    fun views(invoices: List<Invoice>, matches: Map<String, MatchResult> = emptyMap(),
+        credits: List<BankCredit> = emptyList()): List<InvoiceView> {
         val today = today()
+        val byId = credits.associateBy { it.id }
         val credited = invoices.filter { it.definitive && it.creditFor != null }.groupBy { it.creditFor!! }
             .mapValues { (_, rows) -> rows.sumOf { it.totalIncl } }
         return invoices.map { i ->
@@ -89,7 +98,27 @@ class InvoiceService(
             }
             val unsettled = status in setOf(InvoiceStatus.OPEN, InvoiceStatus.OVERDUE, InvoiceStatus.LIKELY)
             InvoiceView(i, status, reason, unsettled && !i.date.isAfter(today.minusMonths(2)),
-                match?.candidates.orEmpty().map { PaymentCandidate(it.id, it.date, it.amount, it.counterparty, it.description.take(300)) })
+                match?.candidates.orEmpty().map(::candidate), i.transactionIds.mapNotNull { byId[it] }.map(::candidate))
+        }
+    }
+
+    /** De ingestelde rekening met alle bekende bijschrijvingen en de facturen die ermee betaald zijn. */
+    fun bankOverview(owner: String): BankOverview {
+        val iban = companies.find(owner).paymentIban
+        if (!secrets.bankConfigured) return BankOverview(false, iban, "", null, emptyList(), "De bankkoppeling met Robberts assistent is niet ingesteld.")
+        if (iban.isBlank()) return BankOverview(true, "", "", null, emptyList(), "Kies bij Instellingen de rekening waarop je facturen betaald worden.")
+        // list() legt eerst nieuwe betalingen vast, zodat de koppelingen hieronder actueel zijn.
+        val invoices = list(owner).invoices.map { it.invoice }
+        return try {
+            val name = bank.accounts().firstOrNull { it.iban.replace(" ", "").uppercase() == iban }?.name.orEmpty()
+            val credits = bank.credits(iban, "2000-01-01").sortedWith(compareByDescending<BankCredit> { it.date }.thenBy { it.id })
+            BankOverview(true, iban, name, credits.minOfOrNull { it.date }, credits.map { c ->
+                BankCreditView(c.id, c.date, c.amount, c.counterparty, c.description.take(500),
+                    invoices.filter { c.id in it.transactionIds }.map { LinkedInvoice(it.id, it.number, it.customerName, it.totalIncl) })
+            }, if (credits.isEmpty()) "Er zijn geen bijschrijvingen bekend op deze rekening. Controleer of de rekening in Robberts assistent gekoppeld is." else null)
+        } catch (ex: Exception) {
+            logger.warn("Bijschrijvingen ophalen mislukt: {}", ex.message)
+            BankOverview(true, iban, "", null, emptyList(), "Bijschrijvingen ophalen bij Robberts assistent is mislukt.")
         }
     }
 

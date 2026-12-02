@@ -64,4 +64,18 @@ class FacturatieApplicationTest {
         val none = InvoiceMatcher.match(listOf(invoice), listOf(credit("c", "10.00", "iets anders")), emptySet())
         assertTrue(none.getValue(invoice.id).paidBy.isEmpty() && none.getValue(invoice.id).likely == null)
     }
+
+    @Test
+    fun `betaalde factuur toont de bijschrijving waarmee hij betaald is`() {
+        val owner = "betaling@example.com"
+        val invoice = invoices.create(owner, input(true))
+        val credit = BankCredit("a".repeat(64), "NL00", "2026-05-10", BigDecimal("14645.84"), "Voorbeeld Contracting", "Factuur ${invoice.number}")
+        val paid = invoices.decide(owner, invoice.id, "PAID", credit.date, credit.id, null)
+        val view = invoices.views(listOf(paid), credits = listOf(credit)).single()
+        assertEquals(InvoiceStatus.PAID, view.status)
+        assertEquals(listOf(credit.id), view.payments.map { it.transactionId })
+        assertEquals("2026-05-10", view.payments.single().date)
+        // Zonder bankkoppeling is het overzicht leeg, met uitleg.
+        assertTrue(invoices.bankOverview(owner).warning != null)
+    }
 }

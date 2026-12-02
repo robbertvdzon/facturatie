@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import 'api.dart';
+import 'bank_screen.dart';
 import 'browser.dart';
 import 'contacts_screen.dart';
 import 'invoice_detail_screen.dart';
@@ -53,6 +54,15 @@ final _router = GoRouter(
           ),
         ),
         GoRoute(path: '/contacten', pageBuilder: (_, _) => const NoTransitionPage(child: ContactsScreen())),
+        GoRoute(
+          path: '/bank',
+          pageBuilder: (_, state) => NoTransitionPage(
+            child: BankScreen(
+              key: ValueKey('bank-${state.uri.queryParameters['tx']}'),
+              transactionId: state.uri.queryParameters['tx'],
+            ),
+          ),
+        ),
         GoRoute(path: '/overzicht', pageBuilder: (_, _) => const NoTransitionPage(child: OverviewScreen())),
         GoRoute(path: '/instellingen', pageBuilder: (_, _) => const NoTransitionPage(child: SettingsScreen())),
       ],
@@ -262,6 +272,7 @@ class _Sidebar extends StatelessWidget {
         ),
         item('/facturen', Icons.description_outlined, 'Facturen'),
         item('/contacten', Icons.contacts_outlined, 'Contacten'),
+        item('/bank', Icons.account_balance_outlined, 'Bank'),
         item('/overzicht', Icons.bar_chart, 'Jaaroverzicht'),
         item('/instellingen', Icons.settings_outlined, 'Instellingen'),
         const Spacer(),

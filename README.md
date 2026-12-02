@@ -16,6 +16,8 @@ Live: https://facturatie.vdzonsoftware.nl
   wordt de factuur als betaald vastgelegd met de datum van de bijschrijving. Zelfde bedrag en
   klantnaam zonder nummer is een voorstel dat je zelf bevestigt. Handmatig (ook in bulk) als
   betaald markeren kan altijd.
+- **Bank**: de ingestelde rekening met alle bekende bijschrijvingen en per bijschrijving de factuur
+  die ermee betaald is; vanaf een betaalde factuur spring je naar de bijbehorende bijschrijving.
 - **Melding** bij het openen van de app als een factuur twee maanden of langer openstaat.
 - **Jaaroverzicht**: omzet en btw per jaar, kwartaal, maand en klant, wat betaald is en wat
   openstaat; te downloaden als CSV.

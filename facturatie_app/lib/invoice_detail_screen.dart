@@ -187,6 +187,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     final definitive = invoice['definitive'] == true;
     final unsettled = status == 'OPEN' || status == 'OVERDUE' || status == 'LIKELY';
     final candidates = (view!['candidates'] as List).cast<Map<String, dynamic>>();
+    final payments = (view!['payments'] as List? ?? []).cast<Map<String, dynamic>>();
     Widget button(IconData icon, String label, VoidCallback? onPressed) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: OutlinedButton.icon(
@@ -212,6 +213,35 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         const SizedBox(height: 6),
         Text('${view!['statusReason']}', style: hint),
         const SizedBox(height: 8),
+        // De bijschrijving(en) waarmee deze factuur betaald is.
+        for (final p in payments)
+          Card(
+            margin: const EdgeInsets.only(bottom: 8),
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Betaald met deze bijschrijving', style: hint),
+                const SizedBox(height: 4),
+                Text('${date(p['date'])} · ${money(p['amount'])}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text('${p['counterparty']}', style: const TextStyle(fontSize: 12)),
+                Text('${p['description']}', maxLines: 4, overflow: TextOverflow.ellipsis, style: hint),
+                TextButton.icon(
+                  onPressed: () => context.go('/bank?tx=${p['transactionId']}'),
+                  icon: const Icon(Icons.account_balance_outlined, size: 16),
+                  label: const Text('Bekijk bij de bank'),
+                ),
+              ]),
+            ),
+          ),
+        if (status == 'PAID' && payments.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+                '${invoice['paidTransactionId']}'.isEmpty
+                    ? 'Er is geen bijschrijving aan deze factuur gekoppeld.'
+                    : 'De bijschrijving van deze betaling is bij de bank niet meer bekend.',
+                style: hint),
+          ),
         for (final c in candidates)
           Card(
             margin: const EdgeInsets.only(bottom: 8),

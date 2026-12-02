@@ -110,3 +110,10 @@ class InvoiceController(private val auth: AuthService, private val invoices: Inv
             // BOM, zodat Excel de tekens goed leest.
             ("﻿" + invoices.overviewCsv(auth.requireAuthorization(header), year)).toByteArray(Charsets.UTF_8))
 }
+
+@RestController
+class BankOverviewController(private val auth: AuthService, private val invoices: InvoiceService) {
+    @GetMapping("/api/v1/bank")
+    fun overview(@RequestHeader("Authorization", required = false) header: String?) = ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore()).body(invoices.bankOverview(auth.requireAuthorization(header)))
+}
