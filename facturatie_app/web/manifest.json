@@ -1,11 +1,11 @@
 {
-    "name": "facturatie_app",
-    "short_name": "facturatie_app",
+    "name": "Facturatie",
+    "short_name": "Facturatie",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F5F6F7",
+    "theme_color": "#2E4252",
+    "description": "Facturen bijhouden",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

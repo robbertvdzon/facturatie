@@ -26,6 +26,8 @@ void main() {
 }
 
 const _sidebar = Color(0xFF2E4252);
+// Iets donkerder dan de zijbalk, zodat het beeldmerk daar zichtbaar blijft.
+const _logoBackground = Color(0xFF1D2D3A);
 const _sidebarActive = Color(0xFF1D2D3A);
 const _accent = Color(0xFF00B88A);
 
@@ -200,7 +202,7 @@ class _AuthGateState extends State<AuthGate> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.receipt_long, size: 56, color: _accent),
+                const Center(child: AppLogo(size: 64)),
                 const SizedBox(height: 12),
                 const Text('Facturatie', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
@@ -257,7 +259,7 @@ class _Sidebar extends StatelessWidget {
         const Padding(
           padding: EdgeInsets.fromLTRB(20, 22, 20, 14),
           child: Row(children: [
-            Icon(Icons.receipt_long, color: _accent),
+            AppLogo(size: 28),
             SizedBox(width: 10),
             Text('Facturatie', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
           ]),
@@ -291,6 +293,38 @@ class _Sidebar extends StatelessWidget {
           ]),
         ),
       ]),
+    );
+  }
+}
+
+/// Het beeldmerk: een F van drie afgeronde balkjes (zelfde ontwerp als web/favicon.svg).
+class AppLogo extends StatelessWidget {
+  const AppLogo({super.key, required this.size});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final u = size / 64;
+    Widget bar(double left, double top, double width, double height, Color color) => Positioned(
+      left: left * u,
+      top: top * u,
+      width: width * u,
+      height: height * u,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(7 * u)),
+      ),
+    );
+    return SizedBox(
+      width: size,
+      height: size,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: _logoBackground, borderRadius: BorderRadius.circular(20 * u)),
+        child: Stack(children: [
+          bar(12, 10, 14, 44, _accent),
+          bar(30, 10, 24, 14, Colors.white),
+          bar(30, 28, 16, 14, Colors.white),
+        ]),
+      ),
     );
   }
 }
